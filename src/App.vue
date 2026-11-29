@@ -4,6 +4,7 @@ import MediaAsset from './MediaAsset.vue'
 import {bucketURL,years,days,loadDay,readTheme,type Summary,type Theme,type Asset} from './archive'
 const yearList=ref<string[]>([]),dayList=ref<string[]>([]),year=ref(''),day=ref(''),records=ref<Summary[]>([]),unregistered=ref<Summary[]>([]),warnings=ref<string[]>([]),busy=ref(false),error=ref(''),query=ref(''),kind=ref(''),page=ref(1),showRaw=ref(true),mode=ref('作品'),count=ref(0),bytes=ref(0)
 const selected=ref<Summary|null>(null),detail=ref<Theme|null>(null),detailBusy=ref(false),detailError=ref(''),dialog=ref<HTMLDialogElement|null>(null)
+const homeURL=import.meta.env.BASE_URL
 const dark=ref(false);let epoch=0,detailEpoch=0
 const promptLabels:Record<string,string>={partial:'部分记录',reconstructed:'重建版本',missing:'缺失',unknown:'完整性未确认',not_applicable:'不适用'}
 const labels:Record<string,string>={image:'图片',video:'视频',audio:'音乐 / 音频',model3d:'3D 模型',splat3d:'3DGS',world:'世界',document:'文档',data:'数据',file:'文件'}
@@ -26,7 +27,7 @@ async function copy(text:string,event:MouseEvent){try{await navigator.clipboard.
 onMounted(()=>{try{dark.value=localStorage.getItem('theme')==='dark'}catch{}document.documentElement.dataset.theme=dark.value?'dark':'light';refresh()})
 </script>
 <template>
-<header class="masthead"><a class="wordmark" href="/">DA<span>.</span></a><div class="header-right"><a :href="bucketURL" target="_blank" rel="noopener noreferrer">HF Bucket ↗</a><button @click="toggleTheme">{{dark?'浅色':'深色'}}</button></div></header>
+<header class="masthead"><a class="wordmark" :href="homeURL">DA<span>.</span></a><div class="header-right"><a :href="bucketURL" target="_blank" rel="noopener noreferrer">HF Bucket ↗</a><button @click="toggleTheme">{{dark?'浅色':'深色'}}</button></div></header>
 <main class="shell">
   <section class="hero"><div><p class="kicker">PERSONAL CREATIVE ARCHIVE — SINCE 2026</p><h1>Daily<br/>Assets<span>.</span></h1><p class="subtitle">收藏每一次灵感，不论它以什么形式存在。</p></div><div class="hero-index"><span>SELECTED DAY</span><strong>{{day?formatDay(day):'—'}}</strong><small>{{records.length}} 个创作主题 · {{unregistered.length}} 份未登记素材</small><small>{{count}} 文件 · {{size(bytes)}}</small></div></section>
   <nav class="controls" aria-label="档案筛选"><div class="views"><button v-for="v in ['作品','分组']" :key="v" :aria-pressed="mode===v" @click="mode=v">{{v}}</button></div><select v-model="year" :disabled="busy" aria-label="年份" @change="applyYear(year)"><option v-for="y in yearList" :key="y">{{y}}</option></select><select v-model="day" :disabled="busy" aria-label="日期" @change="applyDay(day)"><option v-for="d in dayList" :key="d" :value="d">{{formatDay(d)}}</option></select><select v-model="kind" aria-label="类型" @change="page=1"><option value="">全部媒介</option><option v-for="k in kinds" :key="k" :value="k">{{labels[k]||k}}</option></select><input v-model="query" placeholder="搜索作品、模型、标签…" aria-label="搜索" @input="page=1"/><button :disabled="busy" @click="refresh">刷新 ↻</button><label class="raw-toggle"><input v-model="showRaw" type="checkbox" @change="page=1"/> 未登记素材</label></nav>

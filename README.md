@@ -76,6 +76,8 @@ npm test
 npm run build
 ```
 
-Vercel：Vite / `npm run build` / `dist`。
+GitHub Pages：推送 main 后由 GitHub Actions 自动部署（Settings → Pages → GitHub Actions）。
+
+Vercel：导入本仓库即可，配置已内置；无需环境变量。
 
 GitHub 仅保存源码与示例；真实素材和创作记录存入 HF。Bucket 公开，请勿上传私密素材或凭证。
