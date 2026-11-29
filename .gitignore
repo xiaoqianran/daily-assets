@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+/[0-9][0-9][0-9][0-9]/
+__pycache__/
+.venv/
