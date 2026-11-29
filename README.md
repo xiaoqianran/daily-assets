@@ -6,7 +6,7 @@
 
 - CNB：日常创作与素材同步。
 - GitHub：保存画廊源码和使用说明（公开仓库，main 分支）。
-- Hugging Face Bucket：`seachen/daily-assets`，保存素材原件和创作记录。目前为私有存储桶。
+- Hugging Face Bucket：`seachen/daily-assets`，保存素材原件和创作记录。目前为公开存储桶。
 - Vercel：计划部署静态 HTML 画廊，尚未上线。
 
 ## 目录规范
@@ -44,7 +44,7 @@ hf sync ./2026/1129 hf://buckets/seachen/daily-assets/2026/1129 --no-delete
 hf sync hf://buckets/seachen/daily-assets/2026/1129 ./2026/1129 --no-delete
 ```
 
-默认不删除远端文件。同步前检查同名文件是否会被覆盖；新版本使用新文件名，避免覆盖历史原件。密钥和年度素材目录不提交到 GitHub。私有素材不得通过静态网页公开令牌。
+默认不删除远端文件。同步前检查同名文件是否会被覆盖；新版本使用新文件名，避免覆盖历史原件。密钥和年度素材目录不提交到 GitHub。公开存储桶中的素材和提示词可被任何人访问，不应上传私密内容；不得在静态网页中公开令牌。
 
 ## 当前进度
 
