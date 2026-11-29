@@ -5,13 +5,15 @@ import {randomUUID} from 'node:crypto'
 import {normalizeTheme,summarizeTheme,themeName} from '../src/contract.ts'
 
 export const validateTheme=normalizeTheme
+const generatedMarker='<!-- 由主题 JSON 自动生成，请编辑 JSON 而不是本文件。 -->'
+const hasPrompt=t=>t.records.some(r=>Object.values(r.prompt||{}).some(v=>v.trim()))
 const linkPath=(from,p)=>posix.relative(from,p).split('/').map(encodeURIComponent).join('/')
 const escapeText=s=>s.replace(/[\\\[\]]/g,'\\$&').replace(/\r?\n/g,' ')
 const fence=text=>'\x60'.repeat(Math.max(3,...[...text.matchAll(/`+/g)].map(x=>x[0].length+1)))
 
 export function renderMarkdown(t,day){
   const from=day+'/'+t.folder
-  const lines=['# '+t.title,'','<!-- 由主题 JSON 自动生成，请编辑 JSON 而不是本文件。 -->','']
+  const lines=['# '+t.title,'',generatedMarker,'']
   const link=p=>linkPath(from,p)
   const name=p=>escapeText(posix.basename(p))
   if(t.description)lines.push(t.description,'')
@@ -47,7 +49,7 @@ export async function buildDay(directory,{markdown=true}={}){
   const dir=resolve(directory),day=basename(dirname(dir))+'/'+basename(dir),root=dirname(dirname(dir))
   if(!/^\d{4}\/\d{4}$/.test(day))throw Error('需要 YYYY/MMDD 日期目录')
   const names=(await readdir(dir,{withFileTypes:true})).filter(f=>f.isFile()&&themeName(f.name)).map(f=>f.name).sort()
-  const summaries=[],warnings=[],documents=[],folders=new Set(),owned=new Set()
+  const summaries=[],warnings=[],documents=[],obsolete=[],folders=new Set(),owned=new Set()
   for(const file of names){
     const raw=await readFile(resolve(dir,file)),t=validateTheme(JSON.parse(raw.toString('utf8')),day)
     if(folders.has(t.folder))throw Error('重复主题目录: '+t.folder)
@@ -61,14 +63,32 @@ export async function buildDay(directory,{markdown=true}={}){
       catch{if(p.startsWith(day+'/'))throw Error('当天素材不存在: '+p);warnings.push('跨日期素材未在本地发现: '+p)}
     }
     summaries.push(s)
-    if(markdown)documents.push([resolve(folder,'prompts.md'),renderMarkdown(t,day)])
+    if(markdown){
+      const dest=resolve(folder,'prompts.md')
+      let existing
+      try{existing=await readFile(dest,'utf8')}catch(e){if(e.code!=='ENOENT')throw e}
+      if(existing!==undefined&&!existing.includes(generatedMarker)){
+        warnings.push('保留人工 Markdown: '+t.folder+'/prompts.md')
+      }else if(hasPrompt(t)){
+        documents.push([dest,renderMarkdown(t,day)])
+      }else if(existing!==undefined){
+        obsolete.push([dest,existing])
+      }
+    }
   }
   // 所有源数据先校验通过，再发布派生文件；索引最后写入。
   documents.push([resolve(dir,'index.jsonl'),summaries.map(s=>JSON.stringify(s)).join('\n')+(summaries.length?'\n':'')])
   const staged=[]
   try{
     for(const [dest,data] of documents){const tmp=dest+'.tmp-'+randomUUID();staged.push([tmp,dest]);await writeFile(tmp,data,{encoding:'utf8',flag:'wx'})}
-    for(const [tmp,dest] of staged)await rename(tmp,dest)
+    for(const [tmp,dest] of staged.slice(0,-1))await rename(tmp,dest)
+    for(const [dest,previous] of obsolete){
+      // 不删除归档期间发生变化的文档。
+      const current=await readFile(dest,'utf8').catch(e=>{if(e.code==='ENOENT')return null;throw e})
+      if(current===previous)await rm(dest,{force:true})
+      else if(current!==null)warnings.push('Markdown 已变化，保留: '+dest)
+    }
+    const [indexTmp,indexDest]=staged.at(-1);await rename(indexTmp,indexDest)
   }finally{await Promise.all(staged.map(([tmp])=>rm(tmp,{force:true})))}
   return {count:summaries.length,markdown:markdown?documents.length-1:0,warnings:[...new Set(warnings)]}
 }
