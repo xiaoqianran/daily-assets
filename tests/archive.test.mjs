@@ -45,3 +45,22 @@ test('malformed source JSON is rejected by the same validator as CLI',async()=>{
  const real=globalThis.fetch;try{globalThis.fetch=async()=>response(JSON.stringify({...t,tags:42}));await assert.rejects(readTheme(day+'/'+file),/不符合 V1/)}finally{globalThis.fetch=real}
 })
 test('safe Unicode URL',()=>{assert.match(assetURL(img),/%E5%9B%BE/);assert.throws(()=>assetURL(day+'/../x'))})
+
+test('gallery separates themes and individual works, filters true media type and opens correct record', async()=>{
+ const {galleryItems, initialRecord, coverAsset}=await import('../src/gallery.ts')
+ const theme=normalizeTheme({...t,cover:'图.png',records:[
+  {status:'draft',prompt:'draft',outputs:[]},
+  {model:'example-model',outputs:['图.png']},
+  {model:'video-model',outputs:['video.mp4']},
+ ]},day)
+ const s={...summarizeTheme(theme,file),id:file,record:file,group:theme.folder,operation:'theme'}
+ assert.equal(galleryItems([s],'themes').length,1)
+ assert.equal(galleryItems([s],'works').length,2)
+ assert.equal(galleryItems([s],'works','video').length,1)
+ assert.equal(galleryItems([s],'themes','video').length,1)
+ assert.equal(galleryItems([s],'works','','video.mp4').length,1)
+ assert.equal(galleryItems([s],'themes','','missing').length,0)
+ assert.equal(coverAsset(s).path,img)
+ assert.equal(initialRecord(theme),1)
+ assert.equal(initialRecord(theme,galleryItems([s],'works','video')[0].asset),2)
+})

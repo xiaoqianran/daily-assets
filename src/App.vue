@@ -1,41 +1,283 @@
 <script setup lang="ts">
-import {computed,ref,onMounted,nextTick} from 'vue'
+import {computed, ref, onMounted, nextTick, watch} from 'vue'
 import MediaAsset from './MediaAsset.vue'
-import {bucketURL,years,days,loadDay,readTheme,type Summary,type Theme,type Asset} from './archive'
-const yearList=ref<string[]>([]),dayList=ref<string[]>([]),year=ref(''),day=ref(''),records=ref<Summary[]>([]),unregistered=ref<Summary[]>([]),warnings=ref<string[]>([]),busy=ref(false),error=ref(''),query=ref(''),kind=ref(''),page=ref(1),showRaw=ref(true),mode=ref('作品'),count=ref(0),bytes=ref(0)
-const selected=ref<Summary|null>(null),detail=ref<Theme|null>(null),detailBusy=ref(false),detailError=ref(''),dialog=ref<HTMLDialogElement|null>(null)
-const homeURL=import.meta.env.BASE_URL
-const dark=ref(false);let epoch=0,detailEpoch=0
-const promptLabels:Record<string,string>={partial:'部分记录',reconstructed:'重建版本',missing:'缺失',unknown:'完整性未确认',not_applicable:'不适用'}
-const labels:Record<string,string>={image:'图片',video:'视频',audio:'音乐 / 音频',model3d:'3D 模型',splat3d:'3DGS',world:'世界',document:'文档',data:'数据',file:'文件'}
-const combined=computed(()=>showRaw.value?[...records.value,...unregistered.value]:records.value)
-const kinds=computed(()=>[...new Set(combined.value.flatMap(r=>r.outputs.map(a=>a.kind)))])
-const filtered=computed(()=>combined.value.filter(r=>(!kind.value||r.outputs.some(a=>a.kind===kind.value))&&[r.title,r.group,...r.models,...r.sources,...(r.tags||[]),...r.outputs.map(a=>a.path)].join(' ').toLowerCase().includes(query.value.toLowerCase().trim())))
-const maxPage=computed(()=>Math.max(1,Math.ceil(filtered.value.length/18))),visible=computed(()=>filtered.value.slice((page.value-1)*18,page.value*18))
-const groups=computed(()=>{const m=new Map<string,Summary[]>();for(const r of visible.value){const k=r.group||'未分组';if(!m.has(k))m.set(k,[]);m.get(k)!.push(r)}return [...m.entries()]})
-const displayOutputs=computed(()=>selected.value?.outputs||[])
-const cover=(r:Summary):Asset|undefined=>r.cover?{path:r.cover,kind:'image'}:r.outputs.find(a=>a.preview||a.kind==='image')||r.outputs[0]
-const formatDay=(d:string)=>d.slice(0,4)+'.'+d.slice(5,7)+'.'+d.slice(7)
-const size=(n:number)=>n>=1e9?(n/1e9).toFixed(2)+' GB':(n/1e6).toFixed(2)+' MB'
-async function applyDay(d:string){const id=++epoch;day.value=d;page.value=1;busy.value=true;error.value='';warnings.value=[];records.value=[];unregistered.value=[];count.value=0;bytes.value=0;try{if(!d)return;const data=await loadDay(d);if(id!==epoch)return;records.value=data.records;unregistered.value=data.unregistered;warnings.value=data.warnings;count.value=data.files.length;bytes.value=data.files.reduce((s,f)=>s+(f.size||0),0);if(kind.value&&!kinds.value.includes(kind.value))kind.value=''}catch(e){if(id===epoch)error.value=String(e)}finally{if(id===epoch)busy.value=false}}
-async function applyYear(y:string){const id=++epoch;year.value=y;busy.value=true;error.value='';try{const result=y?await days(y):[];if(id!==epoch)return;dayList.value=result;await applyDay(result.includes(day.value)?day.value:result[0]||'')}catch(e){if(id===epoch){error.value=String(e);busy.value=false}}}
-async function refresh(){const id=++epoch;busy.value=true;error.value='';try{const ys=await years();if(id!==epoch)return;yearList.value=ys;await applyYear(ys.includes(year.value)?year.value:ys[0]||'')}catch(e){if(id===epoch){error.value=String(e);busy.value=false}}}
-async function open(r:Summary){const id=++detailEpoch;selected.value=r;detail.value=null;detailError.value='';detailBusy.value=!!r.record;await nextTick();if(!dialog.value?.open)dialog.value?.showModal();if(!r.record)return;try{const data=await readTheme(day.value+'/'+r.record);if(id===detailEpoch)detail.value=data}catch(e){if(id===detailEpoch)detailError.value=String(e)}finally{if(id===detailEpoch)detailBusy.value=false}}
-function close(){detailEpoch++;selected.value=null;detail.value=null}
-function toggleTheme(){dark.value=!dark.value;document.documentElement.dataset.theme=dark.value?'dark':'light';try{localStorage.setItem('theme',dark.value?'dark':'light')}catch{}}
-async function copy(text:string,event:MouseEvent){try{await navigator.clipboard.writeText(text);(event.currentTarget as HTMLButtonElement).textContent='已复制'}catch{(event.currentTarget as HTMLButtonElement).textContent='请手动复制'}}
-onMounted(()=>{try{dark.value=localStorage.getItem('theme')==='dark'}catch{}document.documentElement.dataset.theme=dark.value?'dark':'light';refresh()})
+import {bucketURL, years, days, loadDay, readTheme, type Summary, type Theme} from './archive'
+import {galleryItems, coverAsset, initialRecord, mediaLabel, assetName, type GalleryItem} from './gallery'
+
+const homeURL = import.meta.env.BASE_URL
+const yearList = ref<string[]>([])
+const dayList = ref<string[]>([])
+const year = ref('')
+const day = ref('')
+const records = ref<Summary[]>([])
+const unregistered = ref<Summary[]>([])
+const warnings = ref<string[]>([])
+const busy = ref(false)
+const error = ref('')
+const query = ref('')
+const kind = ref('')
+const page = ref(1)
+const showRaw = ref(true)
+const mode = ref<'themes' | 'works'>('themes')
+const count = ref(0)
+const bytes = ref(0)
+const dark = ref(false)
+let epoch = 0
+let detailEpoch = 0
+
+const selected = ref<GalleryItem | null>(null)
+const detail = ref<Theme | null>(null)
+const detailBusy = ref(false)
+const detailError = ref('')
+const recordIndex = ref(0)
+const dialog = ref<HTMLDialogElement | null>(null)
+const copied = ref('')
+const record = computed(() => detail.value?.records[recordIndex.value])
+const fallbackOutputs = computed(() => selected.value?.asset ? [selected.value.asset] : selected.value?.theme.outputs || [])
+const combined = computed(() => showRaw.value ? [...records.value, ...unregistered.value] : records.value)
+const kinds = computed(() => [...new Set(combined.value.flatMap(r => r.outputs.map(a => a.kind)))])
+const works = computed(() => combined.value.reduce((sum, theme) => sum + theme.outputs.length, 0))
+const filtered = computed(() => galleryItems(combined.value, mode.value, kind.value, query.value))
+const pageSize = 18
+const maxPage = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize)))
+const visible = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+watch([query, kind, mode, showRaw], () => { page.value = 1 })
+watch(maxPage, max => { page.value = Math.min(page.value, max) })
+watch(recordIndex, () => { copied.value = '' })
+
+const promptLabels: Record<string, string> = {partial:'部分记录', reconstructed:'重建版本', missing:'缺失', unknown:'完整性未确认', not_applicable:'不适用'}
+const formatDay = (d: string) => d ? d.slice(0, 4) + '.' + d.slice(5, 7) + '.' + d.slice(7) : '—'
+const size = (n: number) => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : (n / 1e6).toFixed(2) + ' MB'
+const itemCover = (item: GalleryItem) => item.asset || coverAsset(item.theme)
+const itemTitle = (item: GalleryItem) => item.asset ? assetName(item.asset) : item.theme.title
+const itemKinds = (item: GalleryItem) => item.asset ? mediaLabel(item.asset.kind)
+  : Object.keys(item.theme.counts).map(mediaLabel).join(' · ') || '创作记录'
+const itemMeta = (item: GalleryItem) => item.asset ? item.theme.title
+  : item.theme.record ? item.theme.outputs.length + ' 件作品' : '未登记素材'
+
+async function applyDay(d: string) {
+  const id = ++epoch
+  day.value = d
+  page.value = 1
+  busy.value = true
+  error.value = ''
+  warnings.value = []
+  records.value = []
+  unregistered.value = []
+  count.value = bytes.value = 0
+  try {
+    if (!d) return
+    const data = await loadDay(d)
+    if (id !== epoch) return
+    records.value = data.records
+    unregistered.value = data.unregistered
+    warnings.value = data.warnings
+    count.value = data.files.length
+    bytes.value = data.files.reduce((sum, file) => sum + (file.size || 0), 0)
+    if (kind.value && !kinds.value.includes(kind.value)) kind.value = ''
+  } catch (e) {
+    if (id === epoch) error.value = String(e)
+  } finally {
+    if (id === epoch) busy.value = false
+  }
+}
+async function applyYear(y: string) {
+  const id = ++epoch
+  year.value = y
+  busy.value = true
+  error.value = ''
+  try {
+    const result = y ? await days(y) : []
+    if (id !== epoch) return
+    dayList.value = result
+    await applyDay(result.includes(day.value) ? day.value : result[0] || '')
+  } catch (e) {
+    if (id === epoch) { error.value = String(e); busy.value = false }
+  }
+}
+async function refresh() {
+  const id = ++epoch
+  busy.value = true
+  error.value = ''
+  try {
+    const result = await years()
+    if (id !== epoch) return
+    yearList.value = result
+    await applyYear(result.includes(year.value) ? year.value : result[0] || '')
+  } catch (e) {
+    if (id === epoch) { error.value = String(e); busy.value = false }
+  }
+}
+async function open(item: GalleryItem) {
+  const id = ++detailEpoch
+  const path = item.theme.record ? day.value + '/' + item.theme.record : ''
+  selected.value = item
+  detail.value = null
+  detailError.value = ''
+  detailBusy.value = !!path
+  recordIndex.value = 0
+  copied.value = ''
+  await nextTick()
+  if (!dialog.value?.open) dialog.value?.showModal()
+  if (!path) return
+  try {
+    const data = await readTheme(path)
+    if (id === detailEpoch) {
+      recordIndex.value = initialRecord(data, item.asset)
+      detail.value = data
+    }
+  } catch (e) {
+    if (id === detailEpoch) detailError.value = String(e)
+  } finally {
+    if (id === detailEpoch) detailBusy.value = false
+  }
+}
+function close() {
+  detailEpoch++
+  selected.value = null
+  detail.value = null
+  detailBusy.value = false
+}
+function toggleTheme() {
+  dark.value = !dark.value
+  document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
+  try { localStorage.setItem('theme', dark.value ? 'dark' : 'light') } catch {}
+}
+async function copy(value: string, key: string) {
+  try { await navigator.clipboard.writeText(value); copied.value = key }
+  catch { copied.value = 'error:' + key }
+}
+onMounted(() => {
+  try { dark.value = localStorage.getItem('theme') === 'dark' } catch {}
+  document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
+  refresh()
+})
 </script>
+
 <template>
-<header class="masthead"><a class="wordmark" :href="homeURL">DA<span>.</span></a><div class="header-right"><a :href="bucketURL" target="_blank" rel="noopener noreferrer">HF Bucket ↗</a><button @click="toggleTheme">{{dark?'浅色':'深色'}}</button></div></header>
-<main class="shell">
-  <section class="hero"><div><p class="kicker">PERSONAL CREATIVE ARCHIVE — SINCE 2026</p><h1>Daily<br/>Assets<span>.</span></h1><p class="subtitle">收藏每一次灵感，不论它以什么形式存在。</p></div><div class="hero-index"><span>SELECTED DAY</span><strong>{{day?formatDay(day):'—'}}</strong><small>{{records.length}} 个创作主题 · {{unregistered.length}} 份未登记素材</small><small>{{count}} 文件 · {{size(bytes)}}</small></div></section>
-  <nav class="controls" aria-label="档案筛选"><div class="views"><button v-for="v in ['作品','分组']" :key="v" :aria-pressed="mode===v" @click="mode=v">{{v}}</button></div><select v-model="year" :disabled="busy" aria-label="年份" @change="applyYear(year)"><option v-for="y in yearList" :key="y">{{y}}</option></select><select v-model="day" :disabled="busy" aria-label="日期" @change="applyDay(day)"><option v-for="d in dayList" :key="d" :value="d">{{formatDay(d)}}</option></select><select v-model="kind" aria-label="类型" @change="page=1"><option value="">全部媒介</option><option v-for="k in kinds" :key="k" :value="k">{{labels[k]||k}}</option></select><input v-model="query" placeholder="搜索作品、模型、标签…" aria-label="搜索" @input="page=1"/><button :disabled="busy" @click="refresh">刷新 ↻</button><label class="raw-toggle"><input v-model="showRaw" type="checkbox" @change="page=1"/> 未登记素材</label></nav>
-  <p v-if="busy" role="status" class="notice">正在读取档案…</p><p v-else-if="error" role="alert" class="notice">{{error}} <button @click="refresh">重试</button></p><template v-else><p v-for="w in warnings" :key="w" class="notice">{{w}}</p><p v-if="!visible.length" class="notice">这里还没有符合条件的作品。</p>
-  <section v-for="[name,rows] in mode==='分组'?groups:[['作品',visible] as [string,Summary[]]]" :key="name" class="collection"><div class="section-heading"><h2>{{name}}</h2><span>{{rows.length}} ITEMS</span></div><div class="gallery"><button v-for="r in rows" :key="r.id" class="work" @click="open(r)"><MediaAsset v-if="cover(r)" :asset="cover(r)!"/><div v-else class="empty-cover">创作记录</div><div class="work-info"><span class="work-kicker">{{r.record?r.operation:'未登记'}} · {{[...r.models,...r.sources].join(' / ')||'—'}}</span><strong>{{r.title}}</strong><span>{{r.outputs.length}} 项输出<span v-if="r.group"> · {{r.group}}</span></span></div></button></div></section>
-  <div class="pagination"><button :disabled="page<=1" @click="page--">上一页</button><span>{{page}} / {{maxPage}}</span><button :disabled="page>=maxPage" @click="page++">下一页</button></div></template>
-</main>
-<footer>DAILY ASSETS / JSON-DRIVEN CREATIVE ARCHIVE <span>所有媒体由 Hugging Face 托管</span></footer>
-<dialog ref="dialog" @close="close"><div v-if="selected" class="detail"><div class="detail-head"><div><p class="kicker">{{selected.record?selected.operation:'未登记素材'}} · {{day}}</p><h2>{{selected.title}}</h2></div><button @click="dialog?.close()">关闭 ×</button></div><p v-if="detailBusy">正在读取创作记录…</p><p v-if="detailError" role="alert" class="notice">{{detailError}}</p>
-  <div v-if="detail"><p v-if="detail.description" class="record-notes">{{detail.description}}</p><section v-for="(record,i) in detail.records" :key="i" class="record-section"><h3>{{record.title||'创作记录 '+(i+1)}}</h3><p class="kicker">{{record.status==='draft'?'草稿':'创作'}} · {{[record.model,record.source].filter(Boolean).join(' / ')||'未知模型'}}</p><div v-if="record.inputs?.length"><h4>输入素材</h4><div class="detail-grid"><MediaAsset v-for="(a,j) in record.inputs" :key="j" :asset="a" detail/></div></div><div v-if="record.prompt && Object.keys(record.prompt).length"><h4>提示词<span v-if="record.prompt_status && record.prompt_status!=='complete'"> · {{promptLabels[record.prompt_status]||record.prompt_status}}</span></h4><div v-for="(value,name) in record.prompt" :key="name" class="prompt"><div><strong>{{name}}</strong><button @click="copy(value,$event)">复制</button></div><pre>{{value}}</pre></div></div><p v-else class="notice">无可用提示词</p><p v-if="record.notes" class="record-notes">{{record.notes}}</p><details v-if="record.parameters"><summary>生成参数</summary><pre>{{JSON.stringify(record.parameters,null,2)}}</pre></details><div v-if="record.outputs.length"><h4>输出作品</h4><div class="detail-grid"><MediaAsset v-for="(a,j) in record.outputs" :key="j" :asset="a" detail/></div></div><p v-else>未出片草稿</p></section></div><template v-else><p v-if="!selected.record" class="notice">该原件尚无主题 JSON。</p><div v-if="!detailBusy" class="detail-grid"><MediaAsset v-for="(a,i) in displayOutputs" :key="i" :asset="a" detail/></div></template></div></dialog>
+  <header class="masthead">
+    <a class="wordmark" :href="homeURL" aria-label="Daily Assets 首页">DA<span>.</span></a>
+    <div class="header-right">
+      <a :href="bucketURL" target="_blank" rel="noopener noreferrer">素材库 ↗</a>
+      <a href="https://github.com/xiaoqianran/daily-assets" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      <button class="theme-toggle" @click="toggleTheme" :aria-label="dark ? '切换浅色主题' : '切换深色主题'">{{ dark ? '☀ 浅色' : '☾ 深色' }}</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="hero">
+      <div>
+        <p class="kicker">PERSONAL CREATIVE ARCHIVE</p>
+        <h1>Daily Assets<span>.</span></h1>
+        <p class="subtitle">数字创作、灵感与过程。</p>
+      </div>
+      <div class="hero-index">
+        <strong>{{ formatDay(day) }}</strong>
+        <small>{{ records.length }} 个主题 · {{ works }} 件作品</small>
+        <small>{{ count }} 文件 · {{ size(bytes) }}</small>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="档案筛选">
+      <div class="views">
+        <button :aria-pressed="mode === 'themes'" @click="mode = 'themes'">主题</button>
+        <button :aria-pressed="mode === 'works'" @click="mode = 'works'">作品</button>
+      </div>
+      <div class="date-controls">
+        <select v-model="year" :disabled="busy" aria-label="年份" @change="applyYear(year)">
+          <option v-if="!yearList.length" value="">年份</option>
+          <option v-for="y in yearList" :key="y">{{ y }}</option>
+        </select>
+        <select v-model="day" :disabled="busy" aria-label="日期" @change="applyDay(day)">
+          <option v-if="!dayList.length" value="">日期</option>
+          <option v-for="d in dayList" :key="d" :value="d">{{ formatDay(d) }}</option>
+        </select>
+      </div>
+      <select v-model="kind" aria-label="类型"><option value="">全部媒介</option><option v-for="k in kinds" :key="k" :value="k">{{ mediaLabel(k) }}</option></select>
+      <input v-model="query" placeholder="搜索作品、模型、标签…" aria-label="搜索" type="search"/>
+      <button :disabled="busy" @click="refresh" aria-label="刷新档案">刷新 ↻</button>
+      <label v-if="unregistered.length" class="raw-toggle"><input v-model="showRaw" type="checkbox"/> 未登记 {{ unregistered.length }}</label>
+    </nav>
+
+    <p v-if="busy" role="status" class="notice">正在读取档案…</p>
+    <p v-else-if="error" role="alert" class="notice">{{ error }} <button @click="refresh">重试</button></p>
+    <template v-else>
+      <p v-for="w in warnings" :key="w" class="notice">{{ w }}</p>
+      <p v-if="!visible.length" class="notice">没有符合条件的作品。</p>
+      <section v-else class="collection">
+        <div class="section-heading">
+          <h2>{{ mode === 'themes' ? '创作主题' : '全部作品' }}</h2>
+          <span>{{ filtered.length }} {{ mode === 'themes' ? 'THEMES' : 'WORKS' }}</span>
+        </div>
+        <div class="gallery" :class="{ 'work-gallery': mode === 'works' }">
+          <button v-for="item in visible" :key="item.id" class="work" @click="open(item)">
+            <div class="card-cover">
+              <MediaAsset v-if="itemCover(item)" :asset="itemCover(item)!"/>
+              <div v-else class="empty-cover">创作记录</div>
+              <span class="media-badge">{{ itemKinds(item) }}</span>
+            </div>
+            <div class="work-info">
+              <strong>{{ itemTitle(item) }}</strong>
+              <span>{{ itemMeta(item) }}</span>
+              <span v-if="!item.asset && item.theme.models.length" class="model-name">{{ item.theme.models.join(' / ') }}</span>
+            </div>
+          </button>
+        </div>
+      </section>
+      <div v-if="maxPage > 1" class="pagination">
+        <button :disabled="page <= 1" @click="page--">上一页</button><span>{{ page }} / {{ maxPage }}</span>
+        <button :disabled="page >= maxPage" @click="page++">下一页</button>
+      </div>
+    </template>
+  </main>
+
+  <footer><span>DAILY ASSETS / DIGITAL ARCHIVE</span><span>Media hosted on Hugging Face</span></footer>
+
+  <dialog ref="dialog" @close="close" aria-labelledby="detail-title">
+    <div v-if="selected" class="detail">
+      <div class="detail-head">
+        <div><p class="kicker">{{ formatDay(day) }} · {{ selected.theme.group }}</p><h2 id="detail-title">{{ selected.theme.title }}</h2></div>
+        <button @click="dialog?.close()" aria-label="关闭详情">关闭 ×</button>
+      </div>
+      <p v-if="detailBusy" role="status" class="notice">正在读取创作记录…</p>
+      <p v-if="detailError" role="alert" class="notice">{{ detailError }} <button @click="open(selected)">重试</button></p>
+
+      <template v-if="detail">
+        <p v-if="detail.description" class="record-notes">{{ detail.description }}</p>
+        <div v-if="detail.records.length > 1" class="record-nav">
+          <label for="record-choice">创作记录</label>
+          <select id="record-choice" v-model="recordIndex">
+            <option v-for="(entry, i) in detail.records" :key="i" :value="i">{{ String(i+1).padStart(2,'0') }} · {{ entry.title || '创作记录' }}{{ entry.status === 'draft' ? '（草稿）' : '' }}</option>
+          </select>
+          <button :disabled="recordIndex === 0" @click="recordIndex--" aria-label="上一条记录">←</button>
+          <span>{{ recordIndex + 1 }} / {{ detail.records.length }}</span>
+          <button :disabled="recordIndex + 1 >= detail.records.length" @click="recordIndex++" aria-label="下一条记录">→</button>
+        </div>
+        <section v-if="record" :key="recordIndex" class="record-section">
+          <h3>{{ record.title || '创作记录 ' + (recordIndex + 1) }}</h3>
+          <p v-if="record.model || record.source || record.status === 'draft'" class="record-meta">{{ [record.model, record.source, record.status === 'draft' ? '草稿' : ''].filter(Boolean).join(' · ') }}</p>
+          <div v-if="record.outputs.length" class="detail-grid">
+            <MediaAsset v-for="asset in record.outputs" :key="asset.path" :asset="asset" detail/>
+          </div>
+          <p v-else class="notice">未出片草稿</p>
+          <div v-if="record.prompt && Object.keys(record.prompt).length" class="record-block">
+            <h4>提示词 <small v-if="record.prompt_status && record.prompt_status !== 'complete'">{{ promptLabels[record.prompt_status] || record.prompt_status }}</small></h4>
+            <div v-for="(value, name) in record.prompt" :key="name" class="prompt">
+              <div><strong>{{ name === 'text' ? '原文' : name }}</strong><button @click="copy(value, name)">{{ copied === name ? '已复制' : copied === 'error:' + name ? '请手动复制' : '复制' }}</button></div>
+              <pre>{{ value }}</pre>
+            </div>
+          </div>
+          <div v-if="record.inputs.length" class="record-block">
+            <h4>参考素材</h4><div class="detail-grid input-grid"><MediaAsset v-for="(asset, i) in record.inputs" :key="i" :asset="asset" detail/></div>
+          </div>
+          <p v-if="record.notes" class="record-notes">{{ record.notes }}</p>
+          <details v-if="record.parameters"><summary>生成参数</summary><pre>{{ JSON.stringify(record.parameters, null, 2) }}</pre></details>
+        </section>
+        <p v-else class="notice">没有创作记录。</p>
+      </template>
+      <template v-else-if="!detailBusy">
+        <div class="detail-grid"><MediaAsset v-for="asset in fallbackOutputs" :key="asset.path" :asset="asset" detail/></div>
+      </template>
+    </div>
+  </dialog>
 </template>
