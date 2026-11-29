@@ -78,6 +78,6 @@ npm run build
 
 GitHub Pages：推送 main 后由 GitHub Actions 自动部署（Settings → Pages → GitHub Actions）。
 
-Vercel：导入本仓库即可，配置已内置；无需环境变量。
+Vercel：GitHub Actions 读取仓库 Secret `VERCEL_TOKEN` 自动部署生产站点。只上传 Git 已追踪源码；无需前端环境变量。不要重复启用 Vercel 原生 Git 自动部署。
 
 GitHub 仅保存源码与示例；真实素材和创作记录存入 HF。Bucket 公开，请勿上传私密素材或凭证。
