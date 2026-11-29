@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "title": "三维 Gaussian Splatting",
+  "folder": "gs001",
+  "records": [
+    {
+      "references": [
+        "capture.mp4"
+      ],
+      "outputs": [
+        {
+          "path": "scene.ply",
+          "kind": "splat3d",
+          "preview": "preview.webp"
+        }
+      ]
+    }
+  ]
+}

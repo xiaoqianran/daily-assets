@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "title": "语音与声音生成",
+  "folder": "a001",
+  "records": [
+    {
+      "prompt": {
+        "text": "欢迎来到我的创作空间。",
+        "style": "温柔、平静的语气"
+      },
+      "references": [
+        {
+          "path": "voice.wav",
+          "role": "voice_reference"
+        }
+      ],
+      "outputs": [
+        "001.wav"
+      ]
+    }
+  ]
+}

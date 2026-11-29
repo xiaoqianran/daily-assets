@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "title": "文生视频",
+  "folder": "v001",
+  "records": [
+    {
+      "prompt": "湖面日出，镜头平滑推进。",
+      "parameters": {
+        "duration_seconds": 8,
+        "aspect_ratio": "16:9"
+      },
+      "outputs": [
+        "001.mp4"
+      ]
+    }
+  ]
+}

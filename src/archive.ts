@@ -1,0 +1,36 @@
+export const BUCKET='seachen/daily-assets'
+const HOST='https://huggingface.co'
+const API=HOST+'/api/buckets/'+BUCKET+'/tree'
+const BASE=HOST+'/buckets/'+BUCKET+'/resolve/'
+export const bucketURL=HOST+'/buckets/'+BUCKET
+import {normalizeTheme,summarizeTheme,themeName,safePath,inferKind,type Asset,type Theme,type ThemeSummary} from './contract.ts'
+export type {Asset,Theme} from './contract.ts'
+export interface Summary extends Omit<ThemeSummary, "outputs"> {id:string;record:string|null;group:string;operation:string;outputs:Asset[]}
+interface TreeItem {path:string;type:string;size?:number;uploadedAt?:string;mtime?:string}
+export const assetURL=(path:string)=>{if(!safePath(path))throw Error('无效素材路径');return BASE+path.split('/').map(encodeURIComponent).join('/')}
+const fetchPublic=async(url:string|URL)=>{const r=await fetch(url,{credentials:'omit',cache:'no-cache',signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error('HF HTTP '+r.status);return r}
+async function tree(prefix='',recursive=false):Promise<TreeItem[]>{const endpoint=API+(prefix?'/'+encodeURIComponent(prefix):'');let next:string|null=endpoint+'?recursive='+recursive;const rows:TreeItem[]=[],seen=new Set<string>();while(next){const u:URL=new URL(next,HOST);if(u.origin!==HOST||u.pathname!==new URL(endpoint).pathname||seen.has(u.href))throw Error('无效目录分页');seen.add(u.href);const r=await fetchPublic(u),data:unknown=await r.json();if(!Array.isArray(data))throw Error('目录格式异常');for(const x of data)if(x&&typeof x.path==='string'&&typeof x.type==='string')rows.push(x);next=r.headers.get('Link')?.match(/<([^>]+)>\s*;\s*rel="?next"?/i)?.[1]||null}return rows}
+export async function years(){return (await tree()).filter(x=>x.type==='directory'&&/^\d{4}$/.test(x.path)).map(x=>x.path).sort().reverse()}
+export async function days(year:string){return (await tree(year)).filter(x=>x.type==='directory'&&new RegExp('^'+year+'/\\d{4}$').test(x.path)).map(x=>x.path).sort().reverse()}
+function validAsset(a:any):a is Asset{return !!a&&safePath(a.path)&&typeof a.kind==='string'&&(!a.preview||safePath(a.preview))}
+export async function readTheme(path:string):Promise<Theme>{const r=await (await fetchPublic(assetURL(path))).json();return normalizeTheme(r,path.split('/').slice(0,2).join('/'))}
+function toSummary(s:ThemeSummary):Summary{return {...s,id:s.file,record:s.file,group:s.folder,operation:'theme'}}
+type IndexRow=ThemeSummary & {source_bytes:number}
+function validSummary(s:any):s is IndexRow {
+  return !!s&&s.version===1&&typeof s.file==='string'&&themeName(s.file)&&typeof s.title==='string'&&typeof s.folder==='string'&&(!s.cover||safePath(s.cover))&&Array.isArray(s.outputs)&&s.outputs.every(validAsset)&&Array.isArray(s.related_paths)&&s.related_paths.every(safePath)&&Array.isArray(s.models)&&s.models.every((m:any)=>typeof m==='string')&&Array.isArray(s.sources)&&s.sources.every((m:any)=>typeof m==='string')&&Array.isArray(s.tags)&&s.tags.every((t:any)=>typeof t==='string')&&Number.isInteger(s.record_count)&&s.record_count>=0&&Number.isInteger(s.source_bytes)&&s.source_bytes>0&&s.counts&&typeof s.counts==='object'&&!Array.isArray(s.counts)&&Object.values(s.counts).every(n=>Number.isInteger(n)&&Number(n)>=0)
+}
+const stamp=(x:TreeItem)=>Date.parse(x.uploadedAt||'')
+export async function loadDay(day:string):Promise<{records:Summary[];unregistered:Summary[];warnings:string[];files:TreeItem[]}>{
+  const files=(await tree(day,true)).filter(x=>x.type==='file'&&safePath(x.path)&&x.path.startsWith(day+'/'))
+  const prefix=day+'/', names=files.filter(f=>themeName(f.path.slice(prefix.length))), index=files.find(f=>f.path===prefix+'index.jsonl')
+  let records:Summary[]|null=null;const warnings:string[]=[]
+  if(index&&Number.isFinite(stamp(index))&&names.every(f=>Number.isFinite(stamp(f))&&stamp(f)<stamp(index)&&Number.isInteger(f.size))){
+    try{const text=await (await fetchPublic(assetURL(index.path))).text();const rows=text.split(/\r?\n/).filter(l=>l.trim()).map(l=>JSON.parse(l));const found=new Set(rows.map(r=>r.file));if(!rows.every(validSummary)||found.size!==rows.length||found.size!==names.length||!names.every(f=>rows.some(r=>r.file===f.path.slice(prefix.length)&&r.source_bytes===f.size)))throw Error('索引不完整');records=rows.map(toSummary)}catch{warnings.push('每日索引异常，已回退到独立 JSON。')}
+  }else if(index){warnings.push('每日索引已过期，已回退到独立 JSON。')}
+  if(!records){records=[];for(let i=0;i<names.length;i+=6){const batch=names.slice(i,i+6);const results=await Promise.allSettled(batch.map(async f=>toSummary(summarizeTheme(await readTheme(f.path),f.path.slice(prefix.length)))));results.forEach((r,j)=>{if(r.status==='fulfilled')records!.push(r.value);else warnings.push('无法读取 '+batch[j].path.slice(prefix.length))})}}
+  const covered=new Set(records.flatMap(r=>[...r.related_paths,...r.outputs.map(a=>a.path)])), present=new Set(files.map(f=>f.path))
+  for(const r of records)for(const p of r.related_paths)if(p.startsWith(prefix)&&!present.has(p))warnings.push('记录引用的素材不存在：'+p)
+  const unregistered:Summary[]=files.filter(f=>!covered.has(f.path)&&inferKind(f.path)&&!f.path.endsWith('/prompts.md')).map(f=>({version:1,id:f.path,record:null,file:f.path,title:f.path.split('/').at(-1)!,operation:'import',group:f.path.slice(prefix.length).split('/').slice(0,-1).join('/')||'未分组',folder:'',tags:[],models:[],sources:[],counts:{[inferKind(f.path)!]:1},record_count:0,cover:undefined,outputs:[{path:f.path,kind:inferKind(f.path)!,role:'primary'}],related_paths:[f.path]}))
+  records.sort((a,b)=>a.title.localeCompare(b.title))
+  return {records,unregistered,warnings:[...new Set(warnings)],files}
+}

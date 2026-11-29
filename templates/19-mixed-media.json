@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "title": "综合创作主题",
+  "folder": "x001",
+  "cover": "concept.png",
+  "tags": [
+    "综合创作"
+  ],
+  "records": [
+    {
+      "prompt": "概念图：未来城市。",
+      "outputs": [
+        "concept.png"
+      ]
+    },
+    {
+      "references": [
+        "concept.png"
+      ],
+      "outputs": [
+        "model.glb"
+      ]
+    },
+    {
+      "prompt": "让镜头缓慢穿过城市。",
+      "start_frame": "concept.png",
+      "outputs": [
+        "film.mp4"
+      ]
+    },
+    {
+      "prompt": {
+        "style": "Ambient synth, instrumental"
+      },
+      "outputs": [
+        "music.mp3"
+      ]
+    },
+    {
+      "source": "agentscape",
+      "prompt": "将建筑与概念图组合成可交互世界。",
+      "references": [
+        "concept.png",
+        "model.glb"
+      ],
+      "outputs": [
+        {
+          "path": "world/scene.json",
+          "kind": "world",
+          "format": "agentscape"
+        }
+      ]
+    }
+  ]
+}

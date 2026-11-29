@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "title": "首帧视频",
+  "folder": "v001",
+  "records": [
+    {
+      "prompt": "从首帧开始，微风拂动树叶。",
+      "start_frame": "start.png",
+      "outputs": [
+        "001.mp4"
+      ]
+    }
+  ]
+}

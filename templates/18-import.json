@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "title": "外部作品与缺失提示词",
+  "folder": "x001",
+  "records": [
+    {
+      "source": "manual",
+      "prompt_status": "missing",
+      "outputs": [
+        "001.png"
+      ],
+      "notes": "历史作品，原提示词未保存。"
+    }
+  ]
+}

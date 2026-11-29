@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "title": "局部编辑",
+  "folder": "p001",
+  "records": [
+    {
+      "prompt": "仅调整遮罩区域的服装颜色。",
+      "references": [
+        {
+          "path": "source.png",
+          "role": "source"
+        },
+        {
+          "path": "mask.png",
+          "role": "mask"
+        }
+      ],
+      "outputs": [
+        "001.png"
+      ]
+    }
+  ]
+}

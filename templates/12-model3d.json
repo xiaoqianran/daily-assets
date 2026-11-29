@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "title": "三维模型生成",
+  "folder": "3d001",
+  "records": [
+    {
+      "references": [
+        "reference.png"
+      ],
+      "outputs": [
+        {
+          "path": "model.glb",
+          "preview": "preview.webp"
+        }
+      ]
+    }
+  ]
+}

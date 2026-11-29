@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "title": "多文件三维模型",
+  "folder": "3d001",
+  "records": [
+    {
+      "prompt": "创建一座庭院建筑。",
+      "outputs": [
+        {
+          "path": "building/model.gltf",
+          "files": [
+            "building/model.bin",
+            "building/textures/albedo.png"
+          ],
+          "preview": "building/preview.webp"
+        }
+      ]
+    }
+  ]
+}

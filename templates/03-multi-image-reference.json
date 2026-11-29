@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "title": "多图参考生图",
+  "folder": "p001",
+  "records": [
+    {
+      "prompt": "将参考人物融入第二张图的场景。",
+      "references": [
+        "person.png",
+        "scene.png"
+      ],
+      "outputs": [
+        "001.png"
+      ]
+    }
+  ]
+}

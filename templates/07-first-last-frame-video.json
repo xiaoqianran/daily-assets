@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "title": "首尾帧视频",
+  "folder": "v001",
+  "records": [
+    {
+      "prompt": "从清晨平滑过渡到黄昏。",
+      "start_frame": "start.png",
+      "end_frame": "end.png",
+      "outputs": [
+        "001.mp4"
+      ]
+    }
+  ]
+}

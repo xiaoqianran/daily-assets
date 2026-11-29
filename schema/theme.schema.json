@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Daily Assets · 主题记录 V1",
+  "type": "object",
+  "required": ["version", "title", "folder", "records"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"const": 1},
+    "title": {"$ref": "#/$defs/text"},
+    "folder": {"$ref": "#/$defs/text"},
+    "description": {"type": "string"},
+    "tags": {"type": "array", "items": {"$ref": "#/$defs/text"}, "uniqueItems": true},
+    "cover": {"$ref": "#/$defs/text"},
+    "records": {"type": "array", "items": {"$ref": "#/$defs/record"}}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "pattern": "\\S"},
+    "prompt": {
+      "oneOf": [
+        {"$ref": "#/$defs/text"},
+        {"type": "object", "minProperties": 1, "additionalProperties": {"$ref": "#/$defs/text"}}
+      ]
+    },
+    "reference": {
+      "oneOf": [
+        {"$ref": "#/$defs/text"},
+        {
+          "type": "object",
+          "required": ["path", "role"],
+          "additionalProperties": false,
+          "properties": {
+            "path": {"$ref": "#/$defs/text"},
+            "role": {"$ref": "#/$defs/text"},
+            "kind": {"$ref": "#/$defs/text"}
+          }
+        }
+      ]
+    },
+    "output": {
+      "oneOf": [
+        {"$ref": "#/$defs/text"},
+        {
+          "type": "object",
+          "required": ["path"],
+          "additionalProperties": false,
+          "properties": {
+            "path": {"$ref": "#/$defs/text"},
+            "kind": {"$ref": "#/$defs/text"},
+            "format": {"$ref": "#/$defs/text"},
+            "preview": {"$ref": "#/$defs/text"},
+            "files": {"type": "array", "items": {"$ref": "#/$defs/text"}, "uniqueItems": true},
+            "title": {"$ref": "#/$defs/text"}
+          }
+        }
+      ]
+    },
+    "record": {
+      "type": "object",
+      "required": ["outputs"],
+      "additionalProperties": false,
+      "properties": {
+        "title": {"$ref": "#/$defs/text"},
+        "source": {"$ref": "#/$defs/text"},
+        "model": {"$ref": "#/$defs/text"},
+        "prompt": {"$ref": "#/$defs/prompt"},
+        "prompt_status": {"enum": ["complete", "partial", "reconstructed", "missing", "unknown", "not_applicable"]},
+        "references": {"type": "array", "items": {"$ref": "#/$defs/reference"}},
+        "start_frame": {"$ref": "#/$defs/text"},
+        "end_frame": {"$ref": "#/$defs/text"},
+        "parameters": {"type": "object"},
+        "notes": {"type": "string"},
+        "status": {"enum": ["draft", "complete"]},
+        "outputs": {"type": "array", "items": {"$ref": "#/$defs/output"}}
+      },
+      "allOf": [
+        {
+          "if": {"required": ["status"], "properties": {"status": {"const": "draft"}}},
+          "then": {"properties": {"outputs": {"type": "array", "maxItems": 0}}},
+          "else": {"properties": {"outputs": {"type": "array", "minItems": 1}}}
+        },
+        {
+          "if": {"required": ["prompt_status"], "properties": {"prompt_status": {"enum": ["complete", "partial", "reconstructed"]}}},
+          "then": {"required": ["prompt"], "properties": {"prompt": {}}}
+        },
+        {
+          "if": {"required": ["prompt_status"], "properties": {"prompt_status": {"enum": ["missing", "not_applicable"]}}},
+          "then": {"not": {"required": ["prompt"], "properties": {"prompt": {}}}}
+        }
+      ]
+    }
+  }
+}

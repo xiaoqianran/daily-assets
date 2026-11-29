@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "title": "多图参考视频",
+  "folder": "v001",
+  "records": [
+    {
+      "prompt": "保持人物、服装与场景的一致性。",
+      "references": [
+        "person.png",
+        "costume.png",
+        "scene.png"
+      ],
+      "outputs": [
+        "001.mp4"
+      ]
+    }
+  ]
+}

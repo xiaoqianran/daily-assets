@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "title": "视频编辑与延长",
+  "folder": "v001",
+  "records": [
+    {
+      "prompt": "延长原视频的镜头运动。",
+      "references": [
+        {
+          "path": "source.mp4",
+          "role": "source"
+        }
+      ],
+      "outputs": [
+        "001.mp4"
+      ]
+    }
+  ]
+}

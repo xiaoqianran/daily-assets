@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "title": "跨日期与跨主题参考",
+  "folder": "v001",
+  "records": [
+    {
+      "prompt": "以此前的概念图作为首帧生成视频。",
+      "start_frame": "/2026/1129/p001/001.png",
+      "references": [
+        "/2026/1130/p002/reference.png"
+      ],
+      "outputs": [
+        "001.mp4"
+      ]
+    }
+  ]
+}

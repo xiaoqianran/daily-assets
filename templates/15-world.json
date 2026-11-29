@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "title": "交互式世界",
+  "folder": "w001",
+  "records": [
+    {
+      "source": "agentscape",
+      "prompt": "构建一座未来主义城市。",
+      "references": [
+        "concept.png",
+        "building.glb"
+      ],
+      "outputs": [
+        {
+          "path": "world/scene.json",
+          "kind": "world",
+          "format": "agentscape",
+          "preview": "world/preview.webp",
+          "files": [
+            "world/building.glb",
+            "world/texture.png"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "title": "单图参考",
+  "folder": "p001",
+  "records": [
+    {
+      "prompt": "保留参考人物的五官与发型，转换为水墨风格。",
+      "references": [
+        "reference.png"
+      ],
+      "outputs": [
+        "001.png"
+      ]
+    }
+  ]
+}

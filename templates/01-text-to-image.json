@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "title": "文生图",
+  "folder": "p001",
+  "records": [
+    {
+      "model": "example-image-model",
+      "prompt": "柔和自然光下的庭院竹影，水墨淡彩。",
+      "outputs": [
+        "001.png",
+        "002.png"
+      ]
+    }
+  ]
+}

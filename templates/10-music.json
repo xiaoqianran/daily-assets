@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "title": "音乐生成",
+  "folder": "m001",
+  "cover": "cover.webp",
+  "records": [
+    {
+      "prompt": {
+        "style": "Ambient piano, cinematic, slow tempo",
+        "lyrics": "夜色落在静静的湖面"
+      },
+      "parameters": {
+        "instrumental": false
+      },
+      "outputs": [
+        "001.mp3",
+        "002.mp3"
+      ]
+    }
+  ]
+}

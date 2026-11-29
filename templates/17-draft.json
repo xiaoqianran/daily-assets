@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "title": "未生成的创作草稿",
+  "folder": "x001",
+  "records": [
+    {
+      "status": "draft",
+      "prompt": "探索月夜庭院的氛围。",
+      "outputs": []
+    }
+  ]
+}
