@@ -32,6 +32,9 @@ jobs:
           VERCEL_TELEMETRY_DISABLED: '1'
         run: |
           test -n "$VERCEL_TOKEN"
+          status=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' --header "Authorization: Bearer $VERCEL_TOKEN" https://api.vercel.com/v2/user)
+          echo "Vercel authentication HTTP $status"
+          vercel whoami --token "$VERCEL_TOKEN"
           mkdir -p "$RUNNER_TEMP/daily-assets"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/daily-assets"
           cd "$RUNNER_TEMP/daily-assets"
