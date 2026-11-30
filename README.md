@@ -78,7 +78,9 @@ npm run build
 
 GitHub Pages：推送 main 后由 GitHub Actions 自动部署（Settings → Pages → GitHub Actions）。
 
-Cloudflare Workers（Static Assets）：在 Cloudflare 控制台的 Workers & Pages 中导入本 GitHub 仓库，选择 `main` 分支，构建命令 `npm ci && npm run build`，部署命令 `npx wrangler deploy`。配置文件 `wrangler.jsonc` 指向 `dist/`，无需 Worker 后端代码或 GitHub Secret。不要设置 `GITHUB_PAGES`，使用根路径构建。首次连接成功后，推送 main 自动部署。
+Cloudflare Workers（Static Assets）：在 Cloudflare 控制台的 Workers & Pages 中导入本 GitHub 仓库，选择 `main` 分支，构建命令 `npm ci && npm run build`，部署命令 `npx wrangler deploy`。配置文件 `wrangler.jsonc` 指向 `dist/`，包含轻量元数据 Worker，无需额外 GitHub Secret。不要设置 `GITHUB_PAGES`，使用根路径构建。首次连接成功后，推送 main 自动部署。
+
+Cloudflare 站点优先通过同源 `/api/hf/` 读取年份、日期、文件列表与每日顶层 JSON/JSONL；GitHub Pages 优先直连 HF，失败时回退到该公开代理。代理固定 Bucket、仅 GET、限制 4 MiB，成功响应边缘缓存 30 秒。图片、视频、音频与 3D 等媒体继续直连 HF，不经过 Worker。
 
 也可在已登录 Cloudflare CLI 的环境手动执行 `npm run build && npx wrangler deploy`。
 

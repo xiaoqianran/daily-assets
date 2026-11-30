@@ -8,7 +8,26 @@ export type {Asset,Theme} from './contract.ts'
 export interface Summary extends Omit<ThemeSummary, "outputs"> {id:string;record:string|null;group:string;operation:string;outputs:Asset[]}
 interface TreeItem {path:string;type:string;size?:number;uploadedAt?:string;mtime?:string}
 export const assetURL=(path:string)=>{if(!safePath(path))throw Error('无效素材路径');return BASE+path.split('/').map(encodeURIComponent).join('/')}
-const fetchPublic=async(url:string|URL)=>{const r=await fetch(url,{credentials:'omit',cache:'no-cache',signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error('HF HTTP '+r.status);return r}
+export const METADATA_PROXY='https://daily-assets.wangran.workers.dev'
+export function metadataRoutes(url:string|URL,origin=globalThis.location?.origin){
+  const direct=new URL(url,HOST)
+  const proxy=new URL('/api/hf'+direct.pathname+direct.search,METADATA_PROXY)
+  return origin===METADATA_PROXY ? [proxy,direct] : [direct,proxy]
+}
+export async function fetchPublic(url:string|URL,origin=globalThis.location?.origin){
+  const failures:string[]=[]
+  for(const [i,target] of metadataRoutes(url,origin).entries()){
+    try{
+      const r=await fetch(target,{credentials:'omit',cache:'no-cache',signal:AbortSignal.timeout(i===0?15000:18000)})
+      if(!r.ok){await r.body?.cancel();throw Error('HTTP '+r.status)}
+      if(target.origin===METADATA_PROXY&&r.headers.get('X-Daily-Assets-Proxy')!=='1'){
+        await r.body?.cancel();throw Error('元数据代理未就绪')
+      }
+      return r
+    }catch(e){failures.push((target.origin===HOST?'HF 直连':'Cloudflare 代理')+'：'+String(e))}
+  }
+  throw Error('元数据加载失败（'+failures.join('；')+'）')
+}
 async function tree(prefix='',recursive=false):Promise<TreeItem[]>{const endpoint=API+(prefix?'/'+encodeURIComponent(prefix):'');let next:string|null=endpoint+'?recursive='+recursive;const rows:TreeItem[]=[],seen=new Set<string>();while(next){const u:URL=new URL(next,HOST);if(u.origin!==HOST||u.pathname!==new URL(endpoint).pathname||seen.has(u.href))throw Error('无效目录分页');seen.add(u.href);const r=await fetchPublic(u),data:unknown=await r.json();if(!Array.isArray(data))throw Error('目录格式异常');for(const x of data)if(x&&typeof x.path==='string'&&typeof x.type==='string')rows.push(x);next=r.headers.get('Link')?.match(/<([^>]+)>\s*;\s*rel="?next"?/i)?.[1]||null}return rows}
 export async function years(){return (await tree()).filter(x=>x.type==='directory'&&/^\d{4}$/.test(x.path)).map(x=>x.path).sort().reverse()}
 export async function days(year:string){return (await tree(year)).filter(x=>x.type==='directory'&&new RegExp('^'+year+'/\\d{4}$').test(x.path)).map(x=>x.path).sort().reverse()}
