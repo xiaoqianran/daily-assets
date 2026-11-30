@@ -265,7 +265,7 @@ onMounted(() => {
           <h3>{{ record.title || '创作记录 ' + (recordIndex + 1) }}</h3>
           <p v-if="record.model || record.source || record.status === 'draft'" class="record-meta">{{ [record.model, record.source, record.status === 'draft' ? '草稿' : ''].filter(Boolean).join(' · ') }}</p>
           <div v-if="record.outputs.length" class="detail-grid">
-            <MediaAsset v-for="asset in record.outputs" :key="asset.path" :asset="asset" detail/>
+            <MediaAsset v-for="asset in record.outputs" :key="asset.path" :asset="asset" :poster="asset.kind === 'video' ? record.inputs.find(input => input.kind === 'image')?.path : undefined" detail/>
           </div>
           <p v-else class="notice">未出片草稿</p>
           <div v-if="record.prompt && Object.keys(record.prompt).length" class="record-block">

@@ -3,8 +3,9 @@ import {computed, ref, watch} from 'vue'
 import {assetURL, previewURL, type Asset} from './archive'
 import {assetName, mediaLabel} from './gallery'
 
-const props = defineProps<{asset: Asset; detail?: boolean}>()
+const props = defineProps<{asset: Asset; detail?: boolean; poster?: string}>()
 const preview = computed(() => props.asset.preview || (props.asset.kind === 'image' ? props.asset.path : null))
+const videoPoster = computed(() => props.poster || props.asset.preview || null)
 const failed = ref(false)
 const sourceIndex = ref(0)
 const imageSrc = computed(() => preview.value ? sourceIndex.value === 0 ? previewURL(preview.value) : assetURL(preview.value) : null)
@@ -21,7 +22,7 @@ const roleLabel = computed(() => ({start_frame:'首帧', end_frame:'尾帧', ref
 <template>
   <figure class="media-asset">
     <div class="media-frame">
-      <video v-if="detail && asset.kind === 'video'" :src="assetURL(asset.path)" :poster="asset.preview ? previewURL(asset.preview) : undefined" controls playsinline preload="none"/>
+      <video v-if="detail && asset.kind === 'video'" :src="assetURL(asset.path)" :poster="videoPoster ? previewURL(videoPoster) : undefined" controls playsinline preload="none"/>
       <audio v-else-if="detail && asset.kind === 'audio'" :src="assetURL(asset.path)" controls preload="none"/>
       <img v-else-if="imageSrc && !failed" :key="imageSrc" :src="imageSrc" :alt="assetName(asset)" loading="lazy" decoding="async" referrerpolicy="no-referrer" @error="previewFailed"/>
       <div v-else class="media-placeholder"><span>{{ failed ? '◇' : glyph }}</span><small>{{ failed ? '图片暂时无法加载' : asset.format || mediaLabel(asset.kind) }}</small></div>
