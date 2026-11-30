@@ -78,6 +78,8 @@ npm run build
 
 GitHub Pages：推送 main 后由 GitHub Actions 自动部署（Settings → Pages → GitHub Actions）。
 
-Vercel：GitHub Actions 读取仓库 Secret `VERCEL_TOKEN` 自动部署生产站点。只上传 Git 已追踪源码；无需前端环境变量。不要重复启用 Vercel 原生 Git 自动部署。
+Cloudflare Workers（Static Assets）：在 Cloudflare 控制台的 Workers & Pages 中导入本 GitHub 仓库，选择 `main` 分支，构建命令 `npm ci && npm run build`，部署命令 `npx wrangler deploy`。配置文件 `wrangler.jsonc` 指向 `dist/`，无需 Worker 后端代码或 GitHub Secret。不要设置 `GITHUB_PAGES`，使用根路径构建。首次连接成功后，推送 main 自动部署。
+
+也可在已登录 Cloudflare CLI 的环境手动执行 `npm run build && npx wrangler deploy`。
 
 GitHub 仅保存源码与示例；真实素材和创作记录存入 HF。Bucket 公开，请勿上传私密素材或凭证。
