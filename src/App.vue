@@ -33,6 +33,7 @@ const recordIndex = ref(0)
 const outputIndex = ref(0)
 const dialog = ref<HTMLDialogElement | null>(null)
 const copied = ref('')
+const cinema = ref(false)
 const record = computed(() => detail.value?.records[recordIndex.value])
 const activeOutput = computed(() => record.value?.outputs[outputIndex.value])
 const previousArtwork = computed(() => detail.value ? adjacentArtwork(detail.value, recordIndex.value, outputIndex.value, -1) : null)
@@ -46,6 +47,7 @@ function moveArtwork(direction: -1 | 1) {
 function navigateDetail(event: KeyboardEvent) {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
   if (event.target instanceof Element && event.target.closest('input, select, textarea, video, audio, [contenteditable]')) return
+  if (event.key.toLowerCase() === 'f' && !event.repeat && activeOutput.value) { event.preventDefault(); cinema.value = !cinema.value; return }
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
   event.preventDefault()
   moveArtwork(event.key === 'ArrowLeft' ? -1 : 1)
@@ -139,6 +141,7 @@ async function refresh() {
 async function open(item: GalleryItem) {
   const id = ++detailEpoch
   const path = item.theme.record ? day.value + '/' + item.theme.record : ''
+  cinema.value = false
   selected.value = item
   detail.value = null
   detailError.value = ''
@@ -164,6 +167,7 @@ async function open(item: GalleryItem) {
   }
 }
 function close() {
+  cinema.value = false
   detailEpoch++
   selected.value = null
   detail.value = null
@@ -208,14 +212,14 @@ onMounted(() => {
         <div v-else class="exhibit-art exhibit-empty" aria-hidden="true"></div>
       </div>
       <div class="hero-copy">
-        <h1>Daily<br/>Assets<span>.</span></h1>
+        <h1>Daily<br/><em>Assets</em><span>.</span></h1>
         <p class="subtitle">收藏想象中的每一个世界。</p>
         <p class="hero-english">Every frame, a universe.</p>
         <button v-if="featured" class="hero-action" @click="open(featured)">进入观赏 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button>
       </div>
       <div class="hero-bottom">
         <div class="hero-index"><strong>{{ day ? formatDay(day) : '—' }}</strong><span>{{ records.length }} 个主题 / {{ works }} 件作品</span><small>{{ count }} 文件 · {{ size(bytes) }}</small></div>
-        <div class="exhibit-caption">
+        <div class="exhibit-caption" aria-live="polite">
           <div><p>{{ featured?.theme.title || '每日档案' }}</p><small>{{ featured ? itemMeta(featured) : '等待作品加载' }}</small></div>
           <div v-if="featuredItems.length > 1" class="exhibit-nav">
             <button @click="changeFeature(-1)" aria-label="上一张展览封面">←</button>
@@ -224,8 +228,15 @@ onMounted(() => {
           </div>
         </div>
       </div>
+      <div v-if="featuredItems.length > 1" class="scene-track" aria-label="选择展览封面">
+        <button v-for="(item, i) in featuredItems" :key="item.id" :aria-current="featureIndex === i ? 'true' : undefined" :aria-label="'切换至 ' + item.theme.title" @click="featureIndex = i"><span class="scene-preview"><MediaAsset v-if="itemCover(item)" :asset="itemCover(item)!"/></span><span class="scene-label"><small>{{ String(i + 1).padStart(2,'0') }}</small><span>{{ item.theme.title }}</span></span></button>
+      </div>
     </section>
 
+    <div id="collection" class="archive-heading">
+      <div><h2>作品档案<span>.</span></h2><p>{{ day ? formatDay(day) : '每日创作' }} <span> / </span> {{ works }} 件作品</p></div>
+      <span class="archive-word" aria-hidden="true">Archive</span>
+    </div>
     <nav class="controls" aria-label="档案筛选">
       <div class="views" aria-label="浏览方式">
         <button :aria-pressed="mode === 'themes'" @click="mode = 'themes'">主题 <span class="view-en">Collections</span></button>
@@ -242,7 +253,7 @@ onMounted(() => {
         </select>
       </div>
       <select v-model="kind" aria-label="类型"><option value="">全部媒介</option><option v-for="k in kinds" :key="k" :value="k">{{ mediaLabel(k) }}</option></select>
-      <div class="search-field"><span aria-hidden="true">⌕</span><input v-model="query" placeholder="搜索作品、模型、标签…" aria-label="搜索" type="search"/></div>
+      <div class="search-field"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input v-model="query" placeholder="搜索作品、模型、标签…" aria-label="搜索" type="search"/><button v-if="query" class="clear-search" aria-label="清除搜索" @click="query = ''">×</button></div>
       <button class="refresh-button" :disabled="busy" @click="refresh" aria-label="刷新档案">刷新 <span aria-hidden="true">↻</span></button>
       <label v-if="unregistered.length" class="raw-toggle"><input v-model="showRaw" type="checkbox"/> 未登记 {{ unregistered.length }}</label>
     </nav>
@@ -260,7 +271,7 @@ onMounted(() => {
     <template v-else>
       <p v-for="w in warnings" :key="w" class="notice">{{ w }}</p>
       <div v-if="!visible.length" class="empty-state"><span aria-hidden="true">✧</span><h2>此处尚无作品</h2><p>尝试选择其他日期或清除筛选条件。</p><button v-if="query || kind" @click="query = ''; kind = ''">清除筛选</button></div>
-      <section v-else id="collection" class="collection">
+      <section v-else class="collection">
         <div class="section-heading">
           <div><h2>{{ mode === 'themes' ? '创作主题' : '全部作品' }}</h2></div>
           <span class="result-count">{{ String(filtered.length).padStart(2,'0') }} <span>{{ mode === 'themes' ? 'COLLECTIONS' : 'WORKS' }}</span></span>
@@ -274,7 +285,7 @@ onMounted(() => {
               <span class="card-open" aria-hidden="true">↗</span>
             </div>
             <div class="work-info">
-              <span class="work-number">{{ String((page - 1) * pageSize + i + 1).padStart(2,'0') }} /</span>
+              <span class="work-number">{{ String((page - 1) * pageSize + i + 1).padStart(2,'0') }}</span>
               <div class="work-caption">
                 <strong>{{ itemTitle(item) }}</strong>
                 <span>{{ itemMeta(item) }}<template v-if="!item.asset && item.theme.models.length"> · {{ item.theme.models.join(' / ') }}</template></span>
@@ -293,11 +304,11 @@ onMounted(() => {
 
   <footer><span class="footer-signature">Daily <em>Assets.</em></span><span>创作是一场漫长的收集。</span><span>ARCHIVE / Media on Hugging Face</span></footer>
 
-  <dialog ref="dialog" @close="close" @keydown="navigateDetail" aria-labelledby="detail-title">
+  <dialog ref="dialog" :class="{ cinema }" @close="close" @keydown="navigateDetail" aria-labelledby="detail-title">
     <div v-if="selected" class="detail">
       <div class="detail-head">
         <div><p class="kicker">{{ formatDay(day) }} · {{ selected.theme.group }}</p><h2 id="detail-title">{{ selected.theme.title }}</h2></div>
-        <button class="close-button" @click="dialog?.close()" aria-label="关闭详情" autofocus>关闭 <span aria-hidden="true">×</span></button>
+        <div class="detail-actions"><button v-if="activeOutput" class="cinema-toggle" :aria-pressed="cinema" @click="cinema = !cinema">{{ cinema ? '创作手记' : '沉浸观赏' }} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button><button class="close-button" @click="dialog?.close()" aria-label="关闭详情" autofocus>关闭 <span aria-hidden="true">×</span></button></div>
       </div>
       <p v-if="detailBusy" role="status" class="notice">正在读取创作记录…</p>
       <p v-if="detailError" role="alert" class="notice">{{ detailError }} <button @click="open(selected)">重试</button></p>
@@ -326,11 +337,11 @@ onMounted(() => {
               <MediaAsset v-if="activeOutput" :key="activeOutput.path" :asset="activeOutput" :poster="activeOutput.kind === 'video' ? record.inputs.find(input => input.role === 'start_frame' && input.kind === 'image')?.path || record.inputs.find(input => input.kind === 'image')?.path : undefined" detail/>
               <div v-else class="draft-stage"><span>✧</span><p>未出片草稿</p></div>
               <nav v-if="record.outputs.length > 1" class="output-strip" aria-label="选择作品">
-                <button v-for="(asset, i) in record.outputs" :key="asset.path" :aria-label="'查看 ' + assetName(asset)" :aria-pressed="outputIndex === i" @click="outputIndex = i">{{ String(i+1).padStart(2,'0') }}</button>
+                <button v-for="(asset, i) in record.outputs" :key="asset.path" :aria-label="'查看 ' + assetName(asset)" :aria-pressed="outputIndex === i" @click="outputIndex = i"><span class="strip-preview"><MediaAsset v-if="asset.kind === 'image' || asset.preview" :asset="asset"/><span v-else>{{ mediaLabel(asset.kind) }}</span></span><span class="strip-index">{{ String(i+1).padStart(2,'0') }}</span></button>
               </nav>
-              <p class="keyboard-hint">← → 切换作品 · Esc 返回档案</p>
+              <p class="keyboard-hint">← → 切换作品 · F 沉浸观赏 · Esc 返回档案</p>
             </div>
-            <aside class="artwork-notes">
+            <aside v-show="!cinema" class="artwork-notes">
               <p class="record-meta">创作手记</p>
               <h3>{{ record.title || '创作记录 ' + (recordIndex + 1) }}</h3>
               <p v-if="record.model || record.source || record.status === 'draft'" class="record-meta">{{ [record.model, record.source, record.status === 'draft' ? '草稿' : ''].filter(Boolean).join(' · ') }}</p>

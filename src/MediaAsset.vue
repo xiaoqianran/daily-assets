@@ -7,12 +7,14 @@ const props = defineProps<{asset: Asset; detail?: boolean; poster?: string; eage
 const preview = computed(() => props.asset.preview || (props.asset.kind === 'image' ? props.asset.path : null))
 const videoPoster = computed(() => props.asset.preview || props.poster || null)
 const failed = ref(false)
+const imageReady = ref(false)
 const sourceIndex = ref(0)
 const imageSrc = computed(() => preview.value ? sourceIndex.value === 0 ? previewURL(preview.value) : assetURL(preview.value) : null)
 const playable = computed(() => props.asset.kind === 'video' || props.asset.kind === 'audio')
 const mediaSrc = computed(() => sourceIndex.value === 0 ? previewURL(props.asset.path) : assetURL(props.asset.path))
-function retryPreview() { failed.value = false; sourceIndex.value = 0 }
+function retryPreview() { failed.value = false; imageReady.value = false; sourceIndex.value = 0 }
 function previewFailed() {
+  imageReady.value = false
   if (sourceIndex.value === 0) sourceIndex.value = 1
   else failed.value = true
 }
@@ -23,10 +25,10 @@ const roleLabel = computed(() => ({start_frame:'首帧', end_frame:'尾帧', ref
 
 <template>
   <figure class="media-asset">
-    <div class="media-frame">
+    <div class="media-frame" :class="{ 'image-pending': imageSrc && (!detail || !playable) && !failed && !imageReady }">
       <video v-if="detail && asset.kind === 'video' && !failed" :key="mediaSrc" :src="mediaSrc" @error="previewFailed" :poster="videoPoster ? previewURL(videoPoster) : undefined" controls playsinline preload="none"/>
       <audio v-else-if="detail && asset.kind === 'audio' && !failed" :key="mediaSrc" :src="mediaSrc" @error="previewFailed" controls preload="none"/>
-      <img v-else-if="imageSrc && (!detail || !playable) && !failed" :key="imageSrc" :src="imageSrc" :alt="assetName(asset)" :loading="eager ? 'eager' : 'lazy'" :fetchpriority="eager ? 'high' : undefined" decoding="async" referrerpolicy="no-referrer" @error="previewFailed"/>
+      <img v-else-if="imageSrc && (!detail || !playable) && !failed" :key="imageSrc" :src="imageSrc" :alt="assetName(asset)" :loading="eager ? 'eager' : 'lazy'" :fetchpriority="eager ? 'high' : undefined" decoding="async" referrerpolicy="no-referrer" :class="{ 'image-ready': imageReady }" @load="imageReady = true" @error="previewFailed"/>
       <div v-else class="media-placeholder"><span>{{ failed ? '◇' : glyph }}</span><small>{{ failed ? '媒体暂时无法加载' : asset.format || mediaLabel(asset.kind) }}</small></div>
     </div>
     <button v-if="detail && failed" class="preview-retry" type="button" @click="retryPreview">重试预览</button>
