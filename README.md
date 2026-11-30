@@ -80,9 +80,9 @@ GitHub Pages：推送 main 后由 GitHub Actions 自动部署（Settings → Pag
 
 Cloudflare Workers（Static Assets）：在 Cloudflare 控制台的 Workers & Pages 中导入本 GitHub 仓库，选择 `main` 分支，构建命令 `npm ci && npm run build`，部署命令 `npx wrangler deploy`。配置文件 `wrangler.jsonc` 指向 `dist/`，包含轻量元数据 Worker，无需额外 GitHub Secret。不要设置 `GITHUB_PAGES`，使用根路径构建。首次连接成功后，推送 main 自动部署。
 
-Cloudflare 站点优先通过同源 `/api/hf/` 读取年份、日期、文件列表与每日顶层 JSON/JSONL；GitHub Pages 优先直连 HF，失败时回退到该公开代理。代理固定 Bucket、仅 GET、限制 4 MiB，成功响应边缘缓存 30 秒。图片、视频、音频与 3D 等媒体继续直连 HF，不经过 Worker。
+Cloudflare 站点优先通过同源 `/api/hf/` 读取年份、日期、文件列表与每日顶层 JSON/JSONL；GitHub Pages 优先直连 HF，失败时回退到该公开代理。代理固定 Bucket、仅 GET、限制 4 MiB，成功响应边缘缓存 30 秒。3D 等大文件及原件下载仍直连 HF。
 
-图片封面和图片预览通过固定白名单的 /api/preview/ 由 Worker 跟随 HF 签名 CDN 跳转后返回标准图片 MIME，避免浏览器拦截中间重定向；仅代理图片预览，原件链接、视频、音频和 3D 文件仍直连 HF。
+图片封面和图片预览通过固定白名单的 /api/preview/ 由 Worker 跟随 HF 签名 CDN 跳转后返回标准图片 MIME，避免浏览器拦截中间重定向；同一接口支持常用视频和音频格式，原生 Range 流式转发；完整小文件可缓存一天，分段响应不写入完整文件缓存，不主动预下载视频。原件链接和 3D 文件仍直连 HF。
 
 也可在已登录 Cloudflare CLI 的环境手动执行 `npm run build && npx wrangler deploy`。
 

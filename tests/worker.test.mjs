@@ -67,12 +67,11 @@ test('CF uses same-origin first; GitHub Pages direct first; media remains HF',as
   }finally{globalThis.fetch=real}
 })
 
-test('preview URL only accepts image assets under the archive date hierarchy',()=>{
+test('preview URL only accepts allowlisted media under the archive date hierarchy',()=>{
   const path='2026/1129/p001/水墨图.png'
   assert.equal(previewTarget(new URL(previewURL(path))).href,hf+'/buckets/seachen/daily-assets/resolve/'+path.split('/').map(encodeURIComponent).join('/'))
   assert.equal(previewURL(path),METADATA_PROXY+'/api/preview/2026/1129/p001/%E6%B0%B4%E5%A2%A8%E5%9B%BE.png')
   for(const path of [
-    '/api/preview/2026/1129/p001/video.mp4',
     '/api/preview/2026/1129/p001/document.pdf',
     '/api/preview/2026/1129/p001%2Fescape.png',
     '/api/preview/2026/1129/p001/image.png?url=https://evil.example',
@@ -101,7 +100,7 @@ test('preview proxy follows HF redirect and serves a clean cacheable cross-origi
   assert.equal(response.headers.get('Access-Control-Allow-Origin'),'*')
   assert.equal(response.headers.get('X-Content-Type-Options'),'nosniff')
   assert.equal(response.headers.get('X-Daily-Assets-Preview'),'1')
-  assert.match(response.headers.get('Cache-Control'),/s-maxage=3600/)
+  assert.match(response.headers.get('Cache-Control'),/s-maxage=86400/)
   assert.deepEqual([...new Uint8Array(await response.arrayBuffer())],[137,80,78,71,13,10,26,10])
   await Promise.all(pending)
   const cached=await handle(new Request(url),env,ctx,fetcher,cache)
@@ -117,5 +116,39 @@ test('preview proxy rejects non-image responses, oversized files and non-HF redi
   const external=new Response('bad',{headers:{'Content-Type':'image/png'}})
   Object.defineProperty(external,'url',{value:'https://evil.example/image.png'})
   assert.equal((await handle(new Request(url),env,null,async()=>external,null)).status,502)
-  assert.equal((await handle(new Request(url,{method:'HEAD'}),env,null,async()=>new Response(),null)).status,405)
+  assert.equal((await handle(new Request(url,{method:'POST'}),env,null,async()=>new Response(),null)).status,405)
+})
+
+
+test('media Range streaming preserves 206, headers and bytes without caching partial responses',async()=>{
+  const url=previewURL('2026/1129/v001/video.mp4')
+  let writes=0
+  const cache={match:async req=>{assert.equal(req.headers.get('Range'),'bytes=10-12');return undefined},put:async()=>{writes++}}
+  const r=await handle(new Request(url,{headers:{Range:'bytes=10-12'}}),env,{waitUntil:()=>{}},async(target,options)=>{
+    assert.equal(target.href,hf+file+'v001/video.mp4')
+    assert.equal(options.headers.get('Range'),'bytes=10-12')
+    assert.equal(options.headers.get('Accept-Encoding'),'identity')
+    return new Response(new Uint8Array([1,2,3]),{status:206,headers:{'Content-Type':'video/mp4','Content-Range':'bytes 10-12/100','Content-Length':'3','Accept-Ranges':'bytes'}})
+  },cache)
+  assert.equal(r.status,206)
+  assert.equal(r.headers.get('Content-Range'),'bytes 10-12/100')
+  assert.equal(r.headers.get('Content-Type'),'video/mp4')
+  assert.equal(r.headers.get('Accept-Ranges'),'bytes')
+  assert.deepEqual([...new Uint8Array(await r.arrayBuffer())],[1,2,3])
+  assert.equal(writes,0)
+})
+
+test('media HEAD, invalid ranges, unsatisfiable range and full response fallback',async()=>{
+  const url=previewURL('2026/1129/v001/video.mp4')
+  const head=await handle(new Request(url,{method:'HEAD'}),env,null,async(target,options)=>{
+    assert.equal(options.method,'HEAD')
+    return new Response(null,{headers:{'Content-Length':'100','Content-Type':'video/mp4','Accept-Ranges':'bytes'}})
+  },null)
+  assert.equal(head.status,200);assert.equal(head.headers.get('Content-Length'),'100');assert.equal(await head.text(),'')
+  const invalid=await handle(new Request(url,{headers:{Range:'bytes=0-1,3-4'}}),env,null,async()=>{throw Error('must not fetch')},null)
+  assert.equal(invalid.status,400)
+  const beyond=await handle(new Request(url,{headers:{Range:'bytes=100-'}}),env,null,async()=>new Response(null,{status:416,headers:{'Content-Range':'bytes */100'}}),null)
+  assert.equal(beyond.status,416);assert.equal(beyond.headers.get('Content-Range'),'bytes */100')
+  const full=await handle(new Request(url,{headers:{Range:'bytes=0-'}}),env,null,async()=>new Response('full',{headers:{'Content-Type':'video/mp4'}}),null)
+  assert.equal(full.status,200);assert.equal(await full.text(),'full')
 })

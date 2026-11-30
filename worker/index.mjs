@@ -6,7 +6,7 @@ const TREE = '/api/buckets/' + BUCKET + '/tree'
 const FILE = '/buckets/' + BUCKET + '/resolve/'
 const MAX_BYTES = 4 * 1024 * 1024
 const MAX_PREVIEW_BYTES = 16 * 1024 * 1024
-const IMAGE_TYPES = {png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',avif:'image/avif',bmp:'image/bmp',tif:'image/tiff',tiff:'image/tiff'}
+const MEDIA_TYPES = {mp4:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',flac:'audio/flac',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',avif:'image/avif',bmp:'image/bmp',tif:'image/tiff',tiff:'image/tiff'}
 
 // Only the public archive hierarchy and top-level daily metadata are exposed.
 export function upstreamURL(url) {
@@ -38,7 +38,7 @@ export function upstreamURL(url) {
 }
 
 
-// Preview requests are limited to image files inside the public archive bucket.
+// Preview requests are limited to allowlisted media inside the public archive bucket.
 export function previewTarget(url) {
   if (!url.pathname.startsWith(PREVIEW_PREFIX) || url.search) return null
   let parts
@@ -47,7 +47,7 @@ export function previewTarget(url) {
   if (parts.length < 3 || !/^\d{4}$/.test(parts[0]) || !/^\d{4}$/.test(parts[1])) return null
   if (parts.some(part => !part || part === '.' || part === '..' || /[\/\\\x00-\x1f\x7f]/.test(part) || /^\w+:/.test(part))) return null
   const ext = parts.at(-1).split('.').at(-1).toLowerCase()
-  if (!IMAGE_TYPES[ext]) return null
+  if (!Object.hasOwn(MEDIA_TYPES, ext)) return null
   return new URL(HOST + FILE + parts.map(encodeURIComponent).join('/'))
 }
 
@@ -85,49 +85,83 @@ async function readBounded(response) {
   return result
 }
 
-async function handlePreview(url, ctx, fetcher, cache) {
-  let target
-  try { target = previewTarget(url) } catch { return error(400, 'Invalid preview path') }
+async function handlePreview(request, url, ctx, fetcher, cache) {
+  const target = previewTarget(url)
   if (!target) return error(404, 'Preview path not allowed')
+  const type = MEDIA_TYPES[target.pathname.split('.').at(-1).toLowerCase()]
+  const image = type.startsWith('image/')
+  const range = request.headers.get('Range')
+  if (range && !/^bytes=(?:\d+-\d*|-\d+)$/.test(range)) return error(400, 'Invalid byte range')
+  const upstreamHeaders = new Headers({'Accept-Encoding':'identity'})
+  for (const name of ['Range', 'If-Range']) {
+    const value = request.headers.get(name)
+    if (value) upstreamHeaders.set(name, value)
+  }
   const key = new Request(url.origin + PREVIEW_PREFIX + target.pathname.slice(FILE.length))
-  if (cache) {
-    try { const hit = await cache.match(key); if (hit) return hit } catch {}
+  // Cache API may satisfy a range from a previously cached complete object.
+  if (cache && request.method === 'GET' && !upstreamHeaders.has('If-Range')) {
+    try {
+      const hit = await cache.match(range ? new Request(key, {headers:{Range:range}}) : key)
+      if (hit && (!range || hit.status === 206 || hit.status === 416)) return hit
+    } catch {}
   }
   try {
-    // Follow HF's signed CDN redirect on the server; browsers receive a clean image response.
-    const upstream = await fetcher(target, {redirect:'follow', signal:AbortSignal.timeout(20000)})
-    if (!upstream.ok) {
-      await upstream.body?.cancel()
-      return error(upstream.status === 404 ? 404 : 502, 'HF preview HTTP ' + upstream.status)
-    }
+    // Bound connection/redirect time only, not the lifetime of a playing stream.
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 20000)
+    let upstream
+    try {
+      upstream = await fetcher(target, {method:request.method, headers:upstreamHeaders, redirect:'follow', signal:controller.signal})
+    } finally { clearTimeout(timer) }
     const finalURL = upstream.url ? new URL(upstream.url) : null
-    if (finalURL && finalURL.hostname !== 'huggingface.co' && !finalURL.hostname.endsWith('.huggingface.co') && !finalURL.hostname.endsWith('.hf.co')) {
+    if (finalURL && (finalURL.protocol !== 'https:' || (finalURL.hostname !== 'huggingface.co' && !finalURL.hostname.endsWith('.huggingface.co') && !finalURL.hostname.endsWith('.hf.co')))) {
       await upstream.body?.cancel()
       return error(502, 'Unexpected preview host')
     }
+    if (upstream.status === 416) {
+      await upstream.body?.cancel()
+      const h = headers()
+      const contentRange = upstream.headers.get('Content-Range')
+      if (contentRange) h.set('Content-Range', contentRange)
+      return new Response(null, {status:416, headers:h})
+    }
+    if (upstream.status !== 200 && upstream.status !== 206) {
+      await upstream.body?.cancel()
+      return error(upstream.status === 404 ? 404 : 502, 'HF preview HTTP ' + upstream.status)
+    }
+    const declared = (upstream.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase()
+    if (declared && declared !== 'application/octet-stream' && declared.split('/')[0] !== type.split('/')[0]) {
+      await upstream.body?.cancel()
+      return error(415, 'HF response is not expected media')
+    }
     const length = Number(upstream.headers.get('Content-Length'))
-    if (Number.isFinite(length) && length > MAX_PREVIEW_BYTES) {
+    if (image && length > MAX_PREVIEW_BYTES) {
       await upstream.body?.cancel()
       return error(413, 'Preview exceeds size limit')
     }
-    const ext = target.pathname.split('.').at(-1).toLowerCase()
-    const declared = (upstream.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase()
-    if (declared && !declared.startsWith('image/') && declared !== 'application/octet-stream') {
+    if (upstream.status === 206 && !/^bytes \d+-\d+\/\d+$/.test(upstream.headers.get('Content-Range') || '')) {
       await upstream.body?.cancel()
-      return error(415, 'HF response is not an image')
+      return error(502, 'Invalid upstream range')
     }
     const h = new Headers({
-      'Content-Type': IMAGE_TYPES[ext],
+      'Content-Type': type,
       'Content-Disposition': 'inline',
       'Cross-Origin-Resource-Policy': 'cross-origin',
       'Access-Control-Allow-Origin': '*',
+      'Access-Control-Expose-Headers': 'Accept-Ranges, Content-Range, Content-Length, ETag, X-Daily-Assets-Preview',
       'X-Content-Type-Options': 'nosniff',
       'X-Daily-Assets-Preview': '1',
-      'Cache-Control': 'public, max-age=300, s-maxage=3600'
+      'Cache-Control': 'public, max-age=300, s-maxage=86400'
     })
-    if (Number.isFinite(length) && length > 0) h.set('Content-Length', String(length))
-    const result = new Response(upstream.body, {headers:h})
-    if (cache && ctx) ctx.waitUntil(cache.put(key, result.clone()).catch(() => {}))
+    for (const name of ['Content-Length','Content-Range','Accept-Ranges','ETag','Last-Modified']) {
+      const value = upstream.headers.get(name)
+      if (value !== null) h.set(name, value)
+    }
+    const result = new Response(request.method === 'HEAD' ? null : upstream.body, {status:upstream.status,headers:h})
+    // Never store a partial response as a full file or fetch extra bytes for cache warming.
+    if (cache && ctx && request.method === 'GET' && !range && upstream.status === 200 && length > 0 && length <= MAX_PREVIEW_BYTES) {
+      ctx.waitUntil(cache.put(key, result.clone()).catch(() => {}))
+    }
     return result
   } catch { return error(502, 'HF preview unavailable') }
 }
@@ -137,8 +171,8 @@ export async function handle(request, env, ctx, fetcher = fetch, cache = globalT
   const isPreview = url.pathname === '/api/preview' || url.pathname.startsWith(PREVIEW_PREFIX)
   const isMetadata = url.pathname.startsWith(PREFIX + '/') || url.pathname === PREFIX
   if (!isPreview && !isMetadata) return env.ASSETS.fetch(request)
+  if (isPreview && ['GET','HEAD'].includes(request.method)) return handlePreview(request, url, ctx, fetcher, cache)
   if (request.method !== 'GET') return error(405, 'Method not allowed')
-  if (isPreview) return handlePreview(url, ctx, fetcher, cache)
   let target
   try { target = upstreamURL(url) } catch { return error(400, 'Invalid metadata path') }
   if (!target) return error(404, 'Metadata path not allowed')
