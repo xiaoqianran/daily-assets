@@ -35,3 +35,29 @@ export function initialRecord(theme: Theme, asset?: Asset): number {
     : record.outputs.length > 0)
   return Math.max(0, index)
 }
+
+
+export function itemPreview(item: GalleryItem): Asset | undefined {
+  if (!item.asset) return coverAsset(item.theme)
+  if (item.asset.kind === 'video' && !item.asset.preview && item.theme.cover) {
+    return {...item.asset, preview:item.theme.cover}
+  }
+  return item.asset
+}
+
+export function initialOutput(theme: Theme, index: number, asset?: Asset): number {
+  return Math.max(0, theme.records[index]?.outputs.findIndex(output => output.path === asset?.path) ?? -1)
+}
+
+// Navigate across finished works, while keeping draft records accessible by the record selector.
+export function adjacentArtwork(theme: Theme, record: number, output: number, direction: -1 | 1) {
+  const current = theme.records[record]
+  if (!current) return null
+  const next = output + direction
+  if (next >= 0 && next < current.outputs.length) return {record,output:next}
+  for (let index = record + direction; index >= 0 && index < theme.records.length; index += direction) {
+    const count = theme.records[index].outputs.length
+    if (count) return {record:index,output:direction === 1 ? 0 : count - 1}
+  }
+  return null
+}

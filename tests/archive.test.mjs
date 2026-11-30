@@ -64,3 +64,25 @@ test('gallery separates themes and individual works, filters true media type and
  assert.equal(initialRecord(theme),1)
  assert.equal(initialRecord(theme,galleryItems([s],'works','video')[0].asset),2)
 })
+
+test('viewing room opens selected output, skips drafts, and navigates both directions',async()=>{
+ const {galleryItems,itemPreview,initialRecord,initialOutput,adjacentArtwork}=await import('../src/gallery.ts')
+ const theme=normalizeTheme({...t,cover:'图.png',records:[
+   {outputs:['图.png','图二.png']},
+   {status:'draft',outputs:[]},
+   {outputs:['movie.mp4','last.mp4']}
+ ]},day)
+ const summary={...summarizeTheme(theme,file),id:file,record:file,group:theme.folder,operation:'theme'}
+ const selected=galleryItems([summary],'works','video')[1]
+ assert.equal(initialRecord(theme,selected.asset),2)
+ assert.equal(initialOutput(theme,2,selected.asset),1)
+ assert.equal(itemPreview(selected).preview,img)
+ assert.equal(selected.asset.preview,undefined)
+ assert.deepEqual(adjacentArtwork(theme,0,0,1),{record:0,output:1})
+ assert.deepEqual(adjacentArtwork(theme,0,1,1),{record:2,output:0})
+ assert.deepEqual(adjacentArtwork(theme,2,0,-1),{record:0,output:1})
+ assert.deepEqual(adjacentArtwork(theme,1,0,1),{record:2,output:0})
+ assert.deepEqual(adjacentArtwork(theme,1,0,-1),{record:0,output:1})
+ assert.equal(adjacentArtwork(theme,0,0,-1),null)
+ assert.equal(adjacentArtwork(theme,2,1,1),null)
+})
