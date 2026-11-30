@@ -9,6 +9,7 @@ export interface Summary extends Omit<ThemeSummary, "outputs"> {id:string;record
 interface TreeItem {path:string;type:string;size?:number;uploadedAt?:string;mtime?:string}
 export const assetURL=(path:string)=>{if(!safePath(path))throw Error('无效素材路径');return BASE+path.split('/').map(encodeURIComponent).join('/')}
 export const METADATA_PROXY='https://daily-assets.wangran.workers.dev'
+export const previewURL=(path:string)=>{if(!safePath(path))throw Error('无效预览路径');return METADATA_PROXY+'/api/preview/'+path.split('/').map(encodeURIComponent).join('/')}
 export function metadataRoutes(url:string|URL,origin=globalThis.location?.origin){
   const direct=new URL(url,HOST)
   const proxy=new URL('/api/hf'+direct.pathname+direct.search,METADATA_PROXY)

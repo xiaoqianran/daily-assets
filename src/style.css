@@ -69,7 +69,7 @@ h1 {
 .collection { padding: 26px 0 40px; }
 .section-heading { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 18px; }
 h2 { font-size: 23px; font-weight: 550; margin: 0; overflow-wrap: anywhere; }
-.gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 2vw, 26px); }
+.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: clamp(14px, 2vw, 24px); }
 .work-gallery { grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); }
 .work {
   padding: 0; text-align: left; overflow: hidden; min-width: 0;
@@ -157,4 +157,45 @@ summary { cursor: pointer; }
 @media (max-width: 360px) {
   .header-right > a:nth-child(2) { display: none; }
   .date-controls { flex-wrap: wrap; }
+}
+
+/* Small visual refinements: consistent cards, clearer previews and loading. */
+.work {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+  border-radius: 12px;
+  transition: border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+.work:hover {
+  border-color: var(--accent);
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px #00000012;
+}
+.card-cover .media-frame { aspect-ratio: 1; }
+.card-cover .media-frame img { transition: transform .35s ease; }
+.work:hover .card-cover .media-frame img { transform: scale(1.025); }
+.work-info { background: var(--surface); }
+.media-badge { border-radius: 999px; backdrop-filter: blur(8px); }
+.notice { border-radius: 10px; padding: 12px 14px; }
+.preview-retry { margin: 8px 0 0; padding: 6px 10px; font-size: 12px; border-radius: 999px; }
+.loading-label { color: var(--muted); font-size: 13px; }
+.loading-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: clamp(14px, 2vw, 24px);
+}
+.skeleton-card { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.skeleton-cover {
+  aspect-ratio: 1;
+  background: linear-gradient(100deg, var(--soft) 25%, var(--surface) 50%, var(--soft) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+.skeleton-lines { padding: 16px; display: grid; gap: 10px; }
+.skeleton-lines i { display: block; height: 10px; width: 55%; border-radius: 99px; background: var(--soft); }
+.skeleton-lines i + i { width: 32%; }
+@keyframes skeleton-shimmer { to { background-position-x: -200%; } }
+@media (prefers-reduced-motion: reduce) {
+  .work, .card-cover .media-frame img, .skeleton-cover { transition: none; animation: none; }
 }

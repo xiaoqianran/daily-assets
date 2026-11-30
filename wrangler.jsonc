@@ -8,7 +8,9 @@
     "binding": "ASSETS",
     "run_worker_first": [
       "/api/hf",
-      "/api/hf/*"
+      "/api/hf/*",
+      "/api/preview",
+      "/api/preview/*"
     ]
   },
   "main": "worker/index.mjs"

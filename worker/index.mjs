@@ -1,9 +1,12 @@
 const HOST = 'https://huggingface.co'
 const BUCKET = 'seachen/daily-assets'
 const PREFIX = '/api/hf'
+const PREVIEW_PREFIX = '/api/preview/'
 const TREE = '/api/buckets/' + BUCKET + '/tree'
 const FILE = '/buckets/' + BUCKET + '/resolve/'
 const MAX_BYTES = 4 * 1024 * 1024
+const MAX_PREVIEW_BYTES = 16 * 1024 * 1024
+const IMAGE_TYPES = {png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',avif:'image/avif',bmp:'image/bmp',tif:'image/tiff',tiff:'image/tiff'}
 
 // Only the public archive hierarchy and top-level daily metadata are exposed.
 export function upstreamURL(url) {
@@ -32,6 +35,20 @@ export function upstreamURL(url) {
     return new URL(HOST + FILE + parts.map(encodeURIComponent).join('/'))
   }
   return null
+}
+
+
+// Preview requests are limited to image files inside the public archive bucket.
+export function previewTarget(url) {
+  if (!url.pathname.startsWith(PREVIEW_PREFIX) || url.search) return null
+  let parts
+  try { parts = url.pathname.slice(PREVIEW_PREFIX.length).split('/').map(decodeURIComponent) }
+  catch { return null }
+  if (parts.length < 3 || !/^\d{4}$/.test(parts[0]) || !/^\d{4}$/.test(parts[1])) return null
+  if (parts.some(part => !part || part === '.' || part === '..' || /[\/\\\x00-\x1f\x7f]/.test(part) || /^\w+:/.test(part))) return null
+  const ext = parts.at(-1).split('.').at(-1).toLowerCase()
+  if (!IMAGE_TYPES[ext]) return null
+  return new URL(HOST + FILE + parts.map(encodeURIComponent).join('/'))
 }
 
 const headers = () => new Headers({
@@ -68,10 +85,60 @@ async function readBounded(response) {
   return result
 }
 
+async function handlePreview(url, ctx, fetcher, cache) {
+  let target
+  try { target = previewTarget(url) } catch { return error(400, 'Invalid preview path') }
+  if (!target) return error(404, 'Preview path not allowed')
+  const key = new Request(url.origin + PREVIEW_PREFIX + target.pathname.slice(FILE.length))
+  if (cache) {
+    try { const hit = await cache.match(key); if (hit) return hit } catch {}
+  }
+  try {
+    // Follow HF's signed CDN redirect on the server; browsers receive a clean image response.
+    const upstream = await fetcher(target, {redirect:'follow', signal:AbortSignal.timeout(20000)})
+    if (!upstream.ok) {
+      await upstream.body?.cancel()
+      return error(upstream.status === 404 ? 404 : 502, 'HF preview HTTP ' + upstream.status)
+    }
+    const finalURL = upstream.url ? new URL(upstream.url) : null
+    if (finalURL && finalURL.hostname !== 'huggingface.co' && !finalURL.hostname.endsWith('.huggingface.co') && !finalURL.hostname.endsWith('.hf.co')) {
+      await upstream.body?.cancel()
+      return error(502, 'Unexpected preview host')
+    }
+    const length = Number(upstream.headers.get('Content-Length'))
+    if (Number.isFinite(length) && length > MAX_PREVIEW_BYTES) {
+      await upstream.body?.cancel()
+      return error(413, 'Preview exceeds size limit')
+    }
+    const ext = target.pathname.split('.').at(-1).toLowerCase()
+    const declared = (upstream.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase()
+    if (declared && !declared.startsWith('image/') && declared !== 'application/octet-stream') {
+      await upstream.body?.cancel()
+      return error(415, 'HF response is not an image')
+    }
+    const h = new Headers({
+      'Content-Type': IMAGE_TYPES[ext],
+      'Content-Disposition': 'inline',
+      'Cross-Origin-Resource-Policy': 'cross-origin',
+      'Access-Control-Allow-Origin': '*',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Daily-Assets-Preview': '1',
+      'Cache-Control': 'public, max-age=300, s-maxage=3600'
+    })
+    if (Number.isFinite(length) && length > 0) h.set('Content-Length', String(length))
+    const result = new Response(upstream.body, {headers:h})
+    if (cache && ctx) ctx.waitUntil(cache.put(key, result.clone()).catch(() => {}))
+    return result
+  } catch { return error(502, 'HF preview unavailable') }
+}
+
 export async function handle(request, env, ctx, fetcher = fetch, cache = globalThis.caches?.default) {
   const url = new URL(request.url)
-  if (!url.pathname.startsWith(PREFIX + '/') && url.pathname !== PREFIX) return env.ASSETS.fetch(request)
+  const isPreview = url.pathname === '/api/preview' || url.pathname.startsWith(PREVIEW_PREFIX)
+  const isMetadata = url.pathname.startsWith(PREFIX + '/') || url.pathname === PREFIX
+  if (!isPreview && !isMetadata) return env.ASSETS.fetch(request)
   if (request.method !== 'GET') return error(405, 'Method not allowed')
+  if (isPreview) return handlePreview(url, ctx, fetcher, cache)
   let target
   try { target = upstreamURL(url) } catch { return error(400, 'Invalid metadata path') }
   if (!target) return error(404, 'Metadata path not allowed')

@@ -199,7 +199,15 @@ onMounted(() => {
       <label v-if="unregistered.length" class="raw-toggle"><input v-model="showRaw" type="checkbox"/> 未登记 {{ unregistered.length }}</label>
     </nav>
 
-    <p v-if="busy" role="status" class="notice">正在读取档案…</p>
+    <div v-if="busy" class="loading-state" role="status" aria-label="正在读取档案">
+      <p class="loading-label">正在读取档案…</p>
+      <div class="loading-grid" aria-hidden="true">
+        <div v-for="n in 3" :key="n" class="skeleton-card">
+          <div class="skeleton-cover"></div>
+          <div class="skeleton-lines"><i></i><i></i></div>
+        </div>
+      </div>
+    </div>
     <p v-else-if="error" role="alert" class="notice">{{ error }} <button @click="refresh">重试</button></p>
     <template v-else>
       <p v-for="w in warnings" :key="w" class="notice">{{ w }}</p>

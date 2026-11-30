@@ -82,6 +82,8 @@ Cloudflare Workers（Static Assets）：在 Cloudflare 控制台的 Workers & Pa
 
 Cloudflare 站点优先通过同源 `/api/hf/` 读取年份、日期、文件列表与每日顶层 JSON/JSONL；GitHub Pages 优先直连 HF，失败时回退到该公开代理。代理固定 Bucket、仅 GET、限制 4 MiB，成功响应边缘缓存 30 秒。图片、视频、音频与 3D 等媒体继续直连 HF，不经过 Worker。
 
+图片封面和图片预览通过固定白名单的 /api/preview/ 由 Worker 跟随 HF 签名 CDN 跳转后返回标准图片 MIME，避免浏览器拦截中间重定向；仅代理图片预览，原件链接、视频、音频和 3D 文件仍直连 HF。
+
 也可在已登录 Cloudflare CLI 的环境手动执行 `npm run build && npx wrangler deploy`。
 
 GitHub 仅保存源码与示例；真实素材和创作记录存入 HF。Bucket 公开，请勿上传私密素材或凭证。

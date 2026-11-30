@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {handle,upstreamURL} from '../worker/index.mjs'
-import {assetURL,fetchPublic,metadataRoutes,METADATA_PROXY} from '../src/archive.ts'
+import {handle,upstreamURL,previewTarget} from '../worker/index.mjs'
+import {assetURL,previewURL,fetchPublic,metadataRoutes,METADATA_PROXY} from '../src/archive.ts'
 const hf='https://huggingface.co'
 const tree='/api/buckets/seachen/daily-assets/tree'
 const file='/buckets/seachen/daily-assets/resolve/2026/1129/'
@@ -65,4 +65,57 @@ test('CF uses same-origin first; GitHub Pages direct first; media remains HF',as
     globalThis.fetch=async()=>{throw Error('blocked')}
     await assert.rejects(fetchPublic(url,pages),/HF 直连.*Cloudflare 代理/)
   }finally{globalThis.fetch=real}
+})
+
+test('preview URL only accepts image assets under the archive date hierarchy',()=>{
+  const path='2026/1129/p001/水墨图.png'
+  assert.equal(previewTarget(new URL(previewURL(path))).href,hf+'/buckets/seachen/daily-assets/resolve/'+path.split('/').map(encodeURIComponent).join('/'))
+  assert.equal(previewURL(path),METADATA_PROXY+'/api/preview/2026/1129/p001/%E6%B0%B4%E5%A2%A8%E5%9B%BE.png')
+  for(const path of [
+    '/api/preview/2026/1129/p001/video.mp4',
+    '/api/preview/2026/1129/p001/document.pdf',
+    '/api/preview/2026/1129/p001%2Fescape.png',
+    '/api/preview/2026/1129/p001/image.png?url=https://evil.example',
+    '/api/preview/2026/1129/p001/image.svg',
+    '/api/preview/2026/1129/p001/%zz.png'
+  ]) assert.equal(previewTarget(new URL(METADATA_PROXY+path)),null,path)
+  assert.throws(()=>previewURL('../outside.png'))
+})
+
+test('preview proxy follows HF redirect and serves a clean cacheable cross-origin image',async()=>{
+  const path='2026/1129/p001/photo.png'
+  const calls=[]
+  const pending=[]
+  const store=new Map()
+  const cache={match:async k=>store.get(k.url)?.clone(),put:async(k,r)=>store.set(k.url,r)}
+  const ctx={waitUntil:p=>pending.push(p)}
+  const fetcher=async(target,options)=>{
+    calls.push({target:String(target),redirect:options.redirect})
+    return new Response(new Uint8Array([137,80,78,71,13,10,26,10]),{headers:{'Content-Type':'image/png','Content-Length':'8'}})
+  }
+  const url=METADATA_PROXY+'/api/preview/'+path.split('/').map(encodeURIComponent).join('/')
+  const response=await handle(new Request(url),env,ctx,fetcher,cache)
+  assert.equal(response.status,200)
+  assert.equal(response.headers.get('Content-Type'),'image/png')
+  assert.equal(response.headers.get('Cross-Origin-Resource-Policy'),'cross-origin')
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'),'*')
+  assert.equal(response.headers.get('X-Content-Type-Options'),'nosniff')
+  assert.equal(response.headers.get('X-Daily-Assets-Preview'),'1')
+  assert.match(response.headers.get('Cache-Control'),/s-maxage=3600/)
+  assert.deepEqual([...new Uint8Array(await response.arrayBuffer())],[137,80,78,71,13,10,26,10])
+  await Promise.all(pending)
+  const cached=await handle(new Request(url),env,ctx,fetcher,cache)
+  assert.equal(cached.status,200)
+  assert.equal(calls.length,1)
+  assert.equal(calls[0].redirect,'follow')
+})
+
+test('preview proxy rejects non-image responses, oversized files and non-HF redirect hosts',async()=>{
+  const url=METADATA_PROXY+'/api/preview/2026/1129/p001/photo.png'
+  assert.equal((await handle(new Request(url),env,null,async()=>new Response('not image',{headers:{'Content-Type':'text/html'}}),null)).status,415)
+  assert.equal((await handle(new Request(url),env,null,async()=>new Response('large',{headers:{'Content-Type':'image/png','Content-Length':String(17*1024*1024)}}),null)).status,413)
+  const external=new Response('bad',{headers:{'Content-Type':'image/png'}})
+  Object.defineProperty(external,'url',{value:'https://evil.example/image.png'})
+  assert.equal((await handle(new Request(url),env,null,async()=>external,null)).status,502)
+  assert.equal((await handle(new Request(url,{method:'HEAD'}),env,null,async()=>new Response(),null)).status,405)
 })
