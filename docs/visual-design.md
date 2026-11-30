@@ -22,3 +22,7 @@
 - 详情以单件作品为主，旁边展示创作手记、提示词及参考图。支持上一件、下一件、记录选择、方向键、Esc；视频原生控制按键优先。
 - 小屏切换为单栏观赏；尊重减少动态效果设置和系统颜色偏好。
 - 保留 HF Bucket、Workers 媒体代理、日期筛选、分页与原件链接。不改动归档数据格式。
+
+## Cinematic × Celestial
+
+本轮替代墨绿画册方案：全幅真实作品、深空蓝与银白、电影式遮光层、默认深色主题，同时保留浅色切换。使用 Space Grotesk 自托管字体与已有 Cormorant Garamond。临时参考 Anthropic frontend-design (e4bb5d9)、Impeccable (89dd7ea)、Design Taste (df736db)、UI UX Pro Max (8dcc92c) 的设计文档，不安装第三方 Skill 或执行其下载器。保留 Vue 原生交互与媒体代理。

@@ -21,7 +21,7 @@ const showRaw = ref(true)
 const mode = ref<'themes' | 'works'>('themes')
 const count = ref(0)
 const bytes = ref(0)
-const dark = ref(false)
+const dark = ref(true)
 let epoch = 0
 let detailEpoch = 0
 
@@ -179,7 +179,7 @@ async function copy(value: string, key: string) {
   catch { copied.value = 'error:' + key }
 }
 onMounted(() => {
-  try { const stored = localStorage.getItem('theme'); dark.value = stored ? stored === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches } catch {}
+  try { const stored = localStorage.getItem('theme'); dark.value = stored ? stored === 'dark' : true } catch {}
   document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
   refresh()
 })
@@ -188,10 +188,10 @@ onMounted(() => {
 <template>
   <header class="masthead">
     <a class="identity" :href="homeURL" aria-label="Daily Assets 首页">
-      <span class="wordmark">D<span>A.</span></span>
+      <span class="wordmark">DA.</span>
       <span class="identity-label">DAILY ASSETS<span>创作档案馆</span></span>
     </a>
-    <span class="masthead-center">A LIVING COLLECTION <span aria-hidden="true">✧</span></span>
+    <a class="masthead-center" href="#collection">作品档案</a>
     <div class="header-right">
       <a :href="bucketURL" target="_blank" rel="noopener noreferrer">素材库 <span aria-hidden="true">↗</span></a>
       <a href="https://github.com/xiaoqianran/daily-assets" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
@@ -201,28 +201,22 @@ onMounted(() => {
 
   <main class="shell">
     <section class="hero" aria-label="每日展览">
-      <div class="hero-copy">
-        <p class="kicker"><span class="edition-mark" aria-hidden="true">✳</span> A CABINET OF IMAGINED WORLDS</p>
-        <div class="hero-type">
-          <h1><span>Daily</span><em>Assets<span>.</span></em></h1>
-          <span class="hero-orbit" aria-hidden="true"></span>
-        </div>
-        <p class="subtitle">在想象与真实之间，收藏每一次创作。</p>
-        <p class="hero-english">An ongoing collection of images, ideas &amp; imagination.</p>
-        <div class="hero-index" aria-label="当日档案统计">
-          <div><span class="index-label">THE DAILY EDITION</span><strong>{{ day ? day.slice(5,7) + ' / ' + day.slice(7) : '—' }}</strong></div>
-          <div class="index-info"><span class="index-year">{{ day ? day.slice(0,4) : 'ARCHIVE' }}</span><span>{{ records.length }} 个主题 · {{ works }} 件作品</span><small>{{ count }} 文件 · {{ size(bytes) }}</small></div>
-        </div>
-      </div>
       <div class="hero-exhibit">
-        <div class="exhibit-top"><span>FIG. {{ String(featureIndex + 1).padStart(2,'0') }}</span><span>每日展览 / IN VIEW</span></div>
         <button v-if="featured && itemCover(featured)" :key="featured.id" class="exhibit-art" :aria-label="'观赏 ' + featured.theme.title" @click="open(featured)">
           <MediaAsset :asset="itemCover(featured)!" eager/>
-          <span class="exhibit-enter" aria-hidden="true">观赏 <span>↗</span></span>
         </button>
-        <div v-else class="exhibit-art exhibit-empty" aria-hidden="true"><span>✧</span></div>
+        <div v-else class="exhibit-art exhibit-empty" aria-hidden="true"></div>
+      </div>
+      <div class="hero-copy">
+        <h1>Daily<br/>Assets<span>.</span></h1>
+        <p class="subtitle">收藏想象中的每一个世界。</p>
+        <p class="hero-english">Every frame, a universe.</p>
+        <button v-if="featured" class="hero-action" @click="open(featured)">进入观赏 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button>
+      </div>
+      <div class="hero-bottom">
+        <div class="hero-index"><strong>{{ day ? formatDay(day) : '—' }}</strong><span>{{ records.length }} 个主题 / {{ works }} 件作品</span><small>{{ count }} 文件 · {{ size(bytes) }}</small></div>
         <div class="exhibit-caption">
-          <div><p>{{ featured?.theme.title || '创作档案' }}</p><small>{{ featured ? itemMeta(featured) : 'A LIVING COLLECTION' }}</small></div>
+          <div><p>{{ featured?.theme.title || '每日档案' }}</p><small>{{ featured ? itemMeta(featured) : '等待作品加载' }}</small></div>
           <div v-if="featuredItems.length > 1" class="exhibit-nav">
             <button @click="changeFeature(-1)" aria-label="上一张展览封面">←</button>
             <span>{{ String(featureIndex + 1).padStart(2,'0') }} / {{ String(featuredItems.length).padStart(2,'0') }}</span>
@@ -266,9 +260,9 @@ onMounted(() => {
     <template v-else>
       <p v-for="w in warnings" :key="w" class="notice">{{ w }}</p>
       <div v-if="!visible.length" class="empty-state"><span aria-hidden="true">✧</span><h2>此处尚无作品</h2><p>尝试选择其他日期或清除筛选条件。</p><button v-if="query || kind" @click="query = ''; kind = ''">清除筛选</button></div>
-      <section v-else class="collection">
+      <section v-else id="collection" class="collection">
         <div class="section-heading">
-          <div><p class="section-eyebrow">{{ mode === 'themes' ? '01 / COLLECTIONS' : '02 / WORKS' }}</p><h2>{{ mode === 'themes' ? '创作主题' : '全部作品' }}</h2></div>
+          <div><h2>{{ mode === 'themes' ? '创作主题' : '全部作品' }}</h2></div>
           <span class="result-count">{{ String(filtered.length).padStart(2,'0') }} <span>{{ mode === 'themes' ? 'COLLECTIONS' : 'WORKS' }}</span></span>
         </div>
         <div class="gallery" :class="{ 'work-gallery': mode === 'works', 'theme-gallery': mode === 'themes', 'editorial-gallery': mode === 'themes' && visible.length >= 3 }">
@@ -337,7 +331,7 @@ onMounted(() => {
               <p class="keyboard-hint">← → 切换作品 · Esc 返回档案</p>
             </div>
             <aside class="artwork-notes">
-              <p class="section-eyebrow">THE MAKING OF / 创作手记</p>
+              <p class="record-meta">创作手记</p>
               <h3>{{ record.title || '创作记录 ' + (recordIndex + 1) }}</h3>
               <p v-if="record.model || record.source || record.status === 'draft'" class="record-meta">{{ [record.model, record.source, record.status === 'draft' ? '草稿' : ''].filter(Boolean).join(' · ') }}</p>
               <details v-if="detail.description" class="description"><summary>关于此主题</summary><p class="record-notes">{{ detail.description }}</p></details>
