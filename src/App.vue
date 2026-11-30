@@ -47,6 +47,7 @@ function moveArtwork(direction: -1 | 1) {
 function navigateDetail(event: KeyboardEvent) {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
   if (event.target instanceof Element && event.target.closest('input, select, textarea, video, audio, [contenteditable]')) return
+  if (event.key === 'Escape' && cinema.value) { event.preventDefault(); cinema.value = false; return }
   if (event.key.toLowerCase() === 'f' && !event.repeat && activeOutput.value) { event.preventDefault(); cinema.value = !cinema.value; return }
   if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
   event.preventDefault()
@@ -66,6 +67,37 @@ const featuredItems = computed(() => galleryItems(records.value, 'themes').filte
 }))
 const featureIndex = ref(0)
 const featured = computed(() => featuredItems.value[featureIndex.value])
+const displayedScene = ref<GalleryItem | null>(null)
+const displayedToken = ref('')
+const pendingScene = ref<GalleryItem | null>(null)
+const sceneFailed = ref(false)
+const sceneRequest = ref(0)
+watch(featured, item => {
+  sceneRequest.value++
+  sceneFailed.value = false
+  pendingScene.value = null
+  if (!item) { displayedScene.value = null; return }
+  if (displayedScene.value?.id === item.id) return
+  pendingScene.value = item
+}, {immediate:true})
+const sceneToken = computed(() => pendingScene.value ? sceneRequest.value + ':' + pendingScene.value.id : '')
+function settleScene(token: string, ok: boolean) {
+  if (token !== sceneToken.value || !pendingScene.value) return
+  if (ok) { displayedToken.value = token; displayedScene.value = pendingScene.value }
+  else sceneFailed.value = true
+  pendingScene.value = null
+}
+function retryScene() {
+  if (!featured.value) return
+  sceneRequest.value++
+  sceneFailed.value = false
+  pendingScene.value = featured.value
+}
+const sceneLayers = computed(() => [
+  ...(displayedScene.value ? [{item:displayedScene.value, key:displayedToken.value, pending:false, token:''}] : []),
+  ...(pendingScene.value ? [{item:pendingScene.value, key:sceneToken.value, pending:true, token:sceneToken.value}] : [])
+])
+
 watch(day, () => { featureIndex.value = 0 })
 watch(featuredItems, items => { featureIndex.value = Math.min(featureIndex.value, Math.max(0, items.length - 1)) })
 function changeFeature(direction: -1 | 1) {
@@ -205,11 +237,13 @@ onMounted(() => {
 
   <main class="shell">
     <section class="hero" aria-label="每日展览">
-      <div class="hero-exhibit">
-        <button v-if="featured && itemCover(featured)" :key="featured.id" class="exhibit-art" :aria-label="'观赏 ' + featured.theme.title" @click="open(featured)">
-          <MediaAsset :asset="itemCover(featured)!" eager/>
-        </button>
-        <div v-else class="exhibit-art exhibit-empty" aria-hidden="true"></div>
+      <div class="hero-exhibit" aria-hidden="true">
+        <TransitionGroup name="scene-fade">
+          <div v-for="layer in sceneLayers" :key="layer.key" class="exhibit-art" :class="{ 'scene-pending': layer.pending }">
+            <MediaAsset v-if="itemCover(layer.item)" :asset="itemCover(layer.item)!" :request-token="layer.token" eager @settled="settleScene"/>
+          </div>
+        </TransitionGroup>
+        <div v-if="!sceneLayers.length" class="exhibit-art exhibit-empty"></div>
       </div>
       <div class="hero-copy">
         <h1>Daily<br/><em>Assets</em><span>.</span></h1>
@@ -220,7 +254,8 @@ onMounted(() => {
       <div class="hero-bottom">
         <div class="hero-index"><strong>{{ day ? formatDay(day) : '—' }}</strong><span>{{ records.length }} 个主题 / {{ works }} 件作品</span><small>{{ count }} 文件 · {{ size(bytes) }}</small></div>
         <div class="exhibit-caption" aria-live="polite">
-          <div><p>{{ featured?.theme.title || '每日档案' }}</p><small>{{ featured ? itemMeta(featured) : '等待作品加载' }}</small></div>
+          <div><p>{{ featured?.theme.title || '每日档案' }}</p><small>{{ pendingScene ? '正在载入画面…' : sceneFailed ? '封面加载失败' : featured ? itemMeta(featured) : '等待作品加载' }}</small></div>
+          <button v-if="sceneFailed" class="scene-retry" @click="retryScene">重试封面</button>
           <div v-if="featuredItems.length > 1" class="exhibit-nav">
             <button @click="changeFeature(-1)" aria-label="上一张展览封面">←</button>
             <span>{{ String(featureIndex + 1).padStart(2,'0') }} / {{ String(featuredItems.length).padStart(2,'0') }}</span>
@@ -228,7 +263,7 @@ onMounted(() => {
           </div>
         </div>
       </div>
-      <div v-if="featuredItems.length > 1" class="scene-track" aria-label="选择展览封面">
+      <div v-if="featuredItems.length > 1" class="scene-track" role="group" aria-label="选择展览封面">
         <button v-for="(item, i) in featuredItems" :key="item.id" :aria-current="featureIndex === i ? 'true' : undefined" :aria-label="'切换至 ' + item.theme.title" @click="featureIndex = i"><span class="scene-preview"><MediaAsset v-if="itemCover(item)" :asset="itemCover(item)!"/></span><span class="scene-label"><small>{{ String(i + 1).padStart(2,'0') }}</small><span>{{ item.theme.title }}</span></span></button>
       </div>
     </section>
@@ -339,7 +374,7 @@ onMounted(() => {
               <nav v-if="record.outputs.length > 1" class="output-strip" aria-label="选择作品">
                 <button v-for="(asset, i) in record.outputs" :key="asset.path" :aria-label="'查看 ' + assetName(asset)" :aria-pressed="outputIndex === i" @click="outputIndex = i"><span class="strip-preview"><MediaAsset v-if="asset.kind === 'image' || asset.preview" :asset="asset"/><span v-else>{{ mediaLabel(asset.kind) }}</span></span><span class="strip-index">{{ String(i+1).padStart(2,'0') }}</span></button>
               </nav>
-              <p class="keyboard-hint">← → 切换作品 · F 沉浸观赏 · Esc 返回档案</p>
+              <p class="keyboard-hint">← → 切换作品 · F 沉浸观赏 · Esc 退出当前模式</p>
             </div>
             <aside v-show="!cinema" class="artwork-notes">
               <p class="record-meta">创作手记</p>

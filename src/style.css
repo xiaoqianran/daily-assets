@@ -336,3 +336,25 @@ dialog.cinema .stage-toolbar,dialog.cinema .keyboard-hint,dialog.cinema .record-
   .scene-preview { width: 50px; height: 40px; }
   .hero { min-height: 680px; }
 }
+
+/* Keep the previous decoded scene visible until its replacement is ready. */
+.hero-exhibit { pointer-events: none; }
+.hero-exhibit .exhibit-art { transition: opacity .6s var(--ease-out); }
+.hero-exhibit .scene-pending { opacity: 0; }
+.hero-exhibit .scene-fade-enter-active,.hero-exhibit .scene-fade-leave-active { transition: opacity .6s var(--ease-out); }
+.hero-exhibit .scene-fade-leave-active { z-index: 1; }
+.hero-exhibit .scene-fade-leave-to,.hero-exhibit .scene-fade-enter-from { opacity: 0; }
+.hero-exhibit .media-frame img.image-ready { animation: none; }
+.scene-retry { border-radius: 99px; background: #080b16; color: #eff3ff; border-color: #8498ce; font-size: 12px; }
+.scene-track button:focus-visible { outline-offset: -2px; }
+.hero-bottom { flex-wrap: wrap; }
+.exhibit-caption { min-width: 0; flex-wrap: wrap; }
+.exhibit-caption > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 350px) {
+  .hero-copy h1 { font-size: clamp(62px,22vw,78px); }
+  .archive-word { font-size: 36px; }
+  .detail-actions { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-exhibit .exhibit-art,.hero-exhibit .scene-fade-enter-active,.hero-exhibit .scene-fade-leave-active { transition: none; }
+}
