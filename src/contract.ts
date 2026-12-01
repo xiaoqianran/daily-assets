@@ -29,7 +29,7 @@ const validate = ajv.compile<ThemeFile>(schema)
 
 export const safeRelative=(p:unknown):p is string=>typeof p==='string'&&!!p&&!/[\\\x00-\x1f\x7f]/.test(p)&&!/^\w+:/.test(p)&&p.split('/').every(x=>x&&x!=='.'&&x!=='..')
 export const safePath=(p:unknown):p is string=>safeRelative(p)&&/^\d{4}\/\d{4}\//.test(p)
-export const themeName=(p:string)=>safeRelative(p)&&!p.includes('/')&&p.endsWith('.json')
+export const themeName=(p:string)=>safeRelative(p)&&!p.includes('/')&&p.endsWith('.json')&&p!=='_previews.json'
 export function resolvePath(day:string,folder:string,path:string):string {
   if(!/^\d{4}\/\d{4}$/.test(day)||!safeRelative(folder)||folder.includes('/'))throw Error('无效日期或主题目录')
   if(path.startsWith('/')){const p=path.slice(1);if(!safePath(p))throw Error('无效跨主题路径');return p}
@@ -90,3 +90,14 @@ export function summarizeTheme(t:Theme,file:string) {
   }
 }
 export type ThemeSummary=ReturnType<typeof summarizeTheme>
+
+export function generatedPreviewPath(path: string): boolean {
+  return safePath(path)&&/^\d{4}\/\d{4}\/[^/]+\/_previews\/[a-f0-9]{64}\.webp$/.test(path)
+}
+export function applyThumbnailMap(theme: Theme, items: Record<string,unknown>, present: Set<string>): Theme {
+  return {...theme,records:theme.records.map(record=>({...record,outputs:record.outputs.map(asset=>{
+    const preview=items[asset.path]
+    if(asset.preview||asset.kind!=='image'||typeof preview!=='string'||!generatedPreviewPath(preview)||!present.has(preview)||preview.split('/').slice(0,3).join('/')!==asset.path.split('/').slice(0,3).join('/'))return asset
+    return {...asset,preview}
+  })}))}
+}

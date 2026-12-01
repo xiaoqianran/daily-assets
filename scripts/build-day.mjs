@@ -2,7 +2,9 @@ import {readFile,readdir,writeFile,rename,stat,rm} from 'node:fs/promises'
 import {dirname,resolve,basename,posix} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {randomUUID} from 'node:crypto'
-import {normalizeTheme,summarizeTheme,themeName} from '../src/contract.ts'
+import {normalizeTheme,summarizeTheme,themeName,applyThumbnailMap,generatedPreviewPath} from '../src/contract.ts'
+
+import {generateThumbnail,existingThumbnail,readThumbnailMap,writeThumbnailMap} from './thumbnails.mjs'
 
 export const validateTheme=normalizeTheme
 const generatedMarker='<!-- 由主题 JSON 自动生成，请编辑 JSON 而不是本文件。 -->'
@@ -45,11 +47,11 @@ export function renderMarkdown(t,day){
   return lines.join('\n').trimEnd()+'\n'
 }
 
-export async function buildDay(directory,{markdown=true}={}){
+export async function buildDay(directory,{markdown=true,thumbnails=false}={}){
   const dir=resolve(directory),day=basename(dirname(dir))+'/'+basename(dir),root=dirname(dirname(dir))
   if(!/^\d{4}\/\d{4}$/.test(day))throw Error('需要 YYYY/MMDD 日期目录')
   const names=(await readdir(dir,{withFileTypes:true})).filter(f=>f.isFile()&&themeName(f.name)).map(f=>f.name).sort()
-  const summaries=[],warnings=[],documents=[],obsolete=[],folders=new Set(),owned=new Set()
+  const summaries=[],warnings=[],documents=[],obsolete=[],folders=new Set(),owned=new Set(),themes=[]
   for(const file of names){
     const raw=await readFile(resolve(dir,file)),t=validateTheme(JSON.parse(raw.toString('utf8')),day)
     if(folders.has(t.folder))throw Error('重复主题目录: '+t.folder)
@@ -62,7 +64,23 @@ export async function buildDay(directory,{markdown=true}={}){
       try{if(!(await stat(resolve(root,p))).isFile())throw Error('not file')}
       catch{if(p.startsWith(day+'/'))throw Error('当天素材不存在: '+p);warnings.push('跨日期素材未在本地发现: '+p)}
     }
-    summaries.push(s)
+    themes.push({file,raw,t,folder})
+  }
+  const previous=await readThumbnailMap(dir),items={},present=new Set()
+  for(const {t} of themes)for(const a of t.records.flatMap(r=>r.outputs)){
+    if(a.kind!=='image'||a.preview)continue
+    if(thumbnails){
+      try{const result=await generateThumbnail(root,a.path);items[a.path]=result.path;present.add(result.path)}
+      catch(e){warnings.push('缩略图生成失败：'+a.path+'（'+(e.code||e.message)+'）')}
+    }else{
+      const path=previous[a.path]
+      if(typeof path==='string'&&generatedPreviewPath(path)&&path.split('/').slice(0,3).join('/')===a.path.split('/').slice(0,3).join('/')){
+        try{if(await existingThumbnail(root,a.path,path)){items[a.path]=path;present.add(path)}}catch(e){if(e.code!=='ENOENT')throw e}
+      }
+    }
+  }
+  for(const {file,raw,t,folder} of themes){
+    summaries.push({...summarizeTheme(applyThumbnailMap(t,items,present),file),source_bytes:raw.length})
     if(markdown){
       const dest=resolve(folder,'prompts.md')
       let existing
@@ -76,6 +94,7 @@ export async function buildDay(directory,{markdown=true}={}){
       }
     }
   }
+  if(thumbnails||Object.keys(previous).some(key=>previous[key]!==items[key]))await writeThumbnailMap(dir,items)
   // 所有源数据先校验通过，再发布派生文件；索引最后写入。
   documents.push([resolve(dir,'index.jsonl'),summaries.map(s=>JSON.stringify(s)).join('\n')+(summaries.length?'\n':'')])
   const staged=[]
@@ -93,6 +112,6 @@ export async function buildDay(directory,{markdown=true}={}){
   return {count:summaries.length,markdown:markdown?documents.length-1:0,warnings:[...new Set(warnings)]}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  try{const args=process.argv.slice(2),directory=args.find(a=>!a.startsWith('--'));if(!directory)throw Error('用法: npm run archive -- YYYY/MMDD');console.log(await buildDay(directory,{markdown:!args.includes('--index-only')}))}
+  try{const args=process.argv.slice(2),directory=args.find(a=>!a.startsWith('--'));if(!directory)throw Error('用法: npm run archive -- YYYY/MMDD');console.log(await buildDay(directory,{markdown:!args.includes('--index-only'),thumbnails:args.includes('--thumbnails')}))}
   catch(e){console.error(e.message);process.exitCode=1}
 }

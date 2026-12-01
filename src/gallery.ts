@@ -7,7 +7,7 @@ export const mediaLabels: Record<string, string> = {
 export const mediaLabel = (kind: string) => mediaLabels[kind] || kind
 export const assetName = (asset: Asset) => asset.title || asset.path.split('/').at(-1)!
 export const coverAsset = (theme: Summary): Asset | undefined =>
-  theme.cover ? {path: theme.cover, kind: 'image', title: theme.title}
+  theme.cover ? {path: theme.cover, kind: 'image', title: theme.title, preview:theme.outputs.find(asset => asset.path === theme.cover)?.preview}
     : theme.outputs.find(asset => asset.preview || asset.kind === 'image') || theme.outputs[0]
 
 export interface GalleryItem {
@@ -60,4 +60,19 @@ export function adjacentArtwork(theme: Theme, record: number, output: number, di
     if (count) return {record:index,output:direction === 1 ? 0 : count - 1}
   }
   return null
+}
+
+// Keep every navigation button accessible, but only mount nearby media.
+export function nearSelection(index: number, selected: number, count: number, wrap = false, radius = 2) {
+  if (count <= 0 || index < 0 || selected < 0 || index >= count || selected >= count) return false
+  const distance = Math.abs(index - selected)
+  return (wrap ? Math.min(distance, count - distance) : distance) <= radius
+}
+
+// Prefer the lightweight preview for browsing and the original for image viewing.
+export function imageCandidates(asset: Asset, original = false): string[] {
+  const paths = asset.kind === 'image'
+    ? original ? [asset.path, asset.preview] : [asset.preview, asset.path]
+    : [asset.preview]
+  return [...new Set(paths.filter((path): path is string => !!path))]
 }

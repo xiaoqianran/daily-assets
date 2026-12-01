@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import {computed, ref, onMounted, nextTick, watch} from 'vue'
+import {computed, ref, onMounted, onBeforeUnmount, nextTick, watch} from 'vue'
 import MediaAsset from './MediaAsset.vue'
 import {bucketURL, years, days, loadDay, readTheme, type Summary, type Theme} from './archive'
-import {galleryItems, itemPreview, initialRecord, initialOutput, adjacentArtwork, mediaLabel, assetName, type GalleryItem} from './gallery'
+import {galleryItems, itemPreview, initialRecord, initialOutput, adjacentArtwork, mediaLabel, assetName, nearSelection, type GalleryItem} from './gallery'
 
 const homeURL = import.meta.env.BASE_URL
 const yearList = ref<string[]>([])
@@ -24,6 +24,19 @@ const bytes = ref(0)
 const dark = ref(true)
 let epoch = 0
 let detailEpoch = 0
+let archiveRequest: AbortController | undefined
+let detailRequest: AbortController | undefined
+const detailCache = new Map<string, Theme>()
+function beginArchiveRequest() {
+  archiveRequest?.abort()
+  archiveRequest = new AbortController()
+  return archiveRequest.signal
+}
+function rememberDetail(path: string, theme: Theme) {
+  detailCache.delete(path)
+  detailCache.set(path, theme)
+  if (detailCache.size > 32) detailCache.delete(detailCache.keys().next().value!)
+}
 
 const selected = ref<GalleryItem | null>(null)
 const detail = ref<Theme | null>(null)
@@ -119,6 +132,8 @@ const itemMeta = (item: GalleryItem) => item.asset ? item.theme.title
 
 async function applyDay(d: string) {
   const id = ++epoch
+  const signal = beginArchiveRequest()
+  detailCache.clear()
   day.value = d
   page.value = 1
   busy.value = true
@@ -129,7 +144,7 @@ async function applyDay(d: string) {
   count.value = bytes.value = 0
   try {
     if (!d) return
-    const data = await loadDay(d)
+    const data = await loadDay(d, signal)
     if (id !== epoch) return
     records.value = data.records
     unregistered.value = data.unregistered
@@ -145,11 +160,12 @@ async function applyDay(d: string) {
 }
 async function applyYear(y: string) {
   const id = ++epoch
+  const signal = beginArchiveRequest()
   year.value = y
   busy.value = true
   error.value = ''
   try {
-    const result = y ? await days(y) : []
+    const result = y ? await days(y, signal) : []
     if (id !== epoch) return
     dayList.value = result
     await applyDay(result.includes(day.value) ? day.value : result[0] || '')
@@ -159,10 +175,11 @@ async function applyYear(y: string) {
 }
 async function refresh() {
   const id = ++epoch
+  const signal = beginArchiveRequest()
   busy.value = true
   error.value = ''
   try {
-    const result = await years()
+    const result = await years(signal)
     if (id !== epoch) return
     yearList.value = result
     await applyYear(result.includes(year.value) ? year.value : result[0] || '')
@@ -172,6 +189,9 @@ async function refresh() {
 }
 async function open(item: GalleryItem) {
   const id = ++detailEpoch
+  detailRequest?.abort()
+  detailRequest = new AbortController()
+  const signal = detailRequest.signal
   const path = item.theme.record ? day.value + '/' + item.theme.record : ''
   cinema.value = false
   selected.value = item
@@ -186,8 +206,9 @@ async function open(item: GalleryItem) {
   if (!dialog.value?.open) dialog.value?.showModal()
   if (!path) return
   try {
-    const data = await readTheme(path)
+    const data = detailCache.get(path) || await readTheme(path, signal)
     if (id === detailEpoch) {
+      rememberDetail(path, data)
       recordIndex.value = initialRecord(data, item.asset)
       outputIndex.value = initialOutput(data, recordIndex.value, item.asset)
       detail.value = data
@@ -201,6 +222,7 @@ async function open(item: GalleryItem) {
 function close() {
   cinema.value = false
   detailEpoch++
+  detailRequest?.abort()
   selected.value = null
   detail.value = null
   detailBusy.value = false
@@ -214,6 +236,7 @@ async function copy(value: string, key: string) {
   try { await navigator.clipboard.writeText(value); copied.value = key }
   catch { copied.value = 'error:' + key }
 }
+onBeforeUnmount(() => { epoch++; detailEpoch++; archiveRequest?.abort(); detailRequest?.abort() })
 onMounted(() => {
   try { const stored = localStorage.getItem('theme'); dark.value = stored ? stored === 'dark' : true } catch {}
   document.documentElement.dataset.theme = dark.value ? 'dark' : 'light'
@@ -240,7 +263,7 @@ onMounted(() => {
       <div class="hero-exhibit" aria-hidden="true">
         <TransitionGroup name="scene-fade">
           <div v-for="layer in sceneLayers" :key="layer.key" class="exhibit-art" :class="{ 'scene-pending': layer.pending }">
-            <MediaAsset v-if="itemCover(layer.item)" :asset="itemCover(layer.item)!" :request-token="layer.token" eager @settled="settleScene"/>
+            <MediaAsset v-if="itemCover(layer.item)" :asset="itemCover(layer.item)!" :request-token="layer.token" original eager @settled="settleScene"/>
           </div>
         </TransitionGroup>
         <div v-if="!sceneLayers.length" class="exhibit-art exhibit-empty"></div>
@@ -264,7 +287,7 @@ onMounted(() => {
         </div>
       </div>
       <div v-if="featuredItems.length > 1" class="scene-track" role="group" aria-label="选择展览封面">
-        <button v-for="(item, i) in featuredItems" :key="item.id" :aria-current="featureIndex === i ? 'true' : undefined" :aria-label="'切换至 ' + item.theme.title" @click="featureIndex = i"><span class="scene-preview"><MediaAsset v-if="itemCover(item)" :asset="itemCover(item)!"/></span><span class="scene-label"><small>{{ String(i + 1).padStart(2,'0') }}</small><span>{{ item.theme.title }}</span></span></button>
+        <button v-for="(item, i) in featuredItems" :key="item.id" :aria-current="featureIndex === i ? 'true' : undefined" :aria-label="'切换至 ' + item.theme.title" @click="featureIndex = i"><span class="scene-preview"><MediaAsset v-if="nearSelection(i, featureIndex, featuredItems.length, true) && itemCover(item)" :asset="itemCover(item)!"/><span v-else class="deferred-thumb" aria-hidden="true">◇</span></span><span class="scene-label"><small>{{ String(i + 1).padStart(2,'0') }}</small><span>{{ item.theme.title }}</span></span></button>
       </div>
     </section>
 
@@ -372,7 +395,7 @@ onMounted(() => {
               <MediaAsset v-if="activeOutput" :key="activeOutput.path" :asset="activeOutput" :poster="activeOutput.kind === 'video' ? record.inputs.find(input => input.role === 'start_frame' && input.kind === 'image')?.path || record.inputs.find(input => input.kind === 'image')?.path : undefined" detail/>
               <div v-else class="draft-stage"><span>✧</span><p>未出片草稿</p></div>
               <nav v-if="record.outputs.length > 1" class="output-strip" aria-label="选择作品">
-                <button v-for="(asset, i) in record.outputs" :key="asset.path" :aria-label="'查看 ' + assetName(asset)" :aria-pressed="outputIndex === i" @click="outputIndex = i"><span class="strip-preview"><MediaAsset v-if="asset.kind === 'image' || asset.preview" :asset="asset"/><span v-else>{{ mediaLabel(asset.kind) }}</span></span><span class="strip-index">{{ String(i+1).padStart(2,'0') }}</span></button>
+                <button v-for="(asset, i) in record.outputs" :key="asset.path" :aria-label="'查看 ' + assetName(asset)" :aria-pressed="outputIndex === i" @click="outputIndex = i"><span class="strip-preview"><MediaAsset v-if="nearSelection(i, outputIndex, record.outputs.length) && (asset.kind === 'image' || asset.preview)" :asset="asset"/><span v-else>{{ mediaLabel(asset.kind) }}</span></span><span class="strip-index">{{ String(i+1).padStart(2,'0') }}</span></button>
               </nav>
               <p class="keyboard-hint">← → 切换作品 · F 沉浸观赏 · Esc 退出当前模式</p>
             </div>

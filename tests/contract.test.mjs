@@ -110,3 +110,36 @@ test('promptless themes skip Markdown, remove stale generated documents and pres
   assert.equal(await readFile(md,'utf8'),'人工笔记')
  }finally{await rm(root,{recursive:true,force:true})}
 })
+
+test('real WebP thumbnails are content addressed, reusable, and preserve source JSON',async(t)=>{
+ const {execFileSync}=await import('node:child_process')
+ try{execFileSync('ffmpeg',['-version'],{stdio:'ignore'})}catch{t.skip('FFmpeg unavailable');return}
+ const root=await mkdtemp(join(tmpdir(),'da-webp-')),dir=join(root,day)
+ try{
+  await mkdir(join(dir,'p001'),{recursive:true})
+  const source=join(dir,'p001/a.ppm')
+  const pixels=Buffer.alloc(800*400*3,100)
+  const original=Buffer.concat([Buffer.from('P6\n800 400\n255\n'),pixels])
+  await writeFile(source,original)
+  const raw=JSON.stringify(theme([{outputs:[{path:'a.ppm',kind:'image'}]}]))
+  await writeFile(join(dir,'theme.json'),raw)
+  const first=await buildDay(dir,{thumbnails:true})
+  assert.deepEqual(first.warnings,[])
+  const row=JSON.parse(await readFile(join(dir,'index.jsonl'),'utf8'))
+  const preview=row.outputs[0].preview
+  assert.match(preview,/_previews\/[a-f0-9]{64}\.webp$/)
+  const thumb=await readFile(join(root,preview))
+  assert.equal(thumb.toString('ascii',8,12),'WEBP')
+  assert.ok(thumb.length<original.length)
+  assert.deepEqual(await readFile(source),original)
+  assert.equal(await readFile(join(dir,'theme.json'),'utf8'),raw)
+  const {generateThumbnail}=await import('../scripts/thumbnails.mjs')
+  assert.equal((await generateThumbnail(root,day+'/p001/a.ppm')).created,false)
+  await buildDay(dir)
+  assert.equal(JSON.parse(await readFile(join(dir,'index.jsonl'),'utf8')).outputs[0].preview,preview)
+  pixels.fill(200)
+  await writeFile(source,Buffer.concat([Buffer.from('P6\n800 400\n255\n'),pixels]))
+  await buildDay(dir,{thumbnails:true})
+  assert.notEqual(JSON.parse(await readFile(join(dir,'index.jsonl'),'utf8')).outputs[0].preview,preview)
+ }finally{await rm(root,{recursive:true,force:true})}
+})

@@ -61,8 +61,8 @@ const headers = () => new Headers({
 })
 const error = (status, message) => new Response(JSON.stringify({error:message}), {status, headers:headers()})
 
-async function readBounded(response) {
-  if (Number(response.headers.get('Content-Length')) > MAX_BYTES) {
+async function readBounded(response, limit = MAX_BYTES) {
+  if (Number(response.headers.get('Content-Length')) > limit) {
     await response.body?.cancel()
     throw new RangeError('Metadata exceeds size limit')
   }
@@ -75,7 +75,7 @@ async function readBounded(response) {
       const {done, value} = await reader.read()
       if (done) break
       size += value.byteLength
-      if (size > MAX_BYTES) { await reader.cancel(); throw new RangeError('Metadata exceeds size limit') }
+      if (size > limit) { await reader.cancel(); throw new RangeError('Metadata exceeds size limit') }
       chunks.push(value)
     }
   } finally { reader.releaseLock() }
@@ -157,7 +157,13 @@ async function handlePreview(request, url, ctx, fetcher, cache) {
       const value = upstream.headers.get(name)
       if (value !== null) h.set(name, value)
     }
-    const result = new Response(request.method === 'HEAD' ? null : upstream.body, {status:upstream.status,headers:h})
+    let body = request.method === 'HEAD' ? null : upstream.body
+    if (image && body && !(length > 0)) {
+      try { body = await readBounded(upstream, MAX_PREVIEW_BYTES) }
+      catch (e) { if (e instanceof RangeError) return error(413, 'Preview exceeds size limit'); throw e }
+      h.set('Content-Length', String(body.byteLength))
+    }
+    const result = new Response(body, {status:upstream.status,headers:h})
     // Never store a partial response as a full file or fetch extra bytes for cache warming.
     if (cache && ctx && request.method === 'GET' && !range && upstream.status === 200 && length > 0 && length <= MAX_PREVIEW_BYTES) {
       ctx.waitUntil(cache.put(key, result.clone()).catch(() => {}))

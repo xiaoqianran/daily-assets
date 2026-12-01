@@ -152,3 +152,13 @@ test('media HEAD, invalid ranges, unsatisfiable range and full response fallback
   const full=await handle(new Request(url,{headers:{Range:'bytes=0-'}}),env,null,async()=>new Response('full',{headers:{'Content-Type':'video/mp4'}}),null)
   assert.equal(full.status,200);assert.equal(await full.text(),'full')
 })
+
+test('image preview with missing length enforces actual byte limit',async()=>{
+ const url=previewURL('2026/1129/p001/photo.png')
+ const make=bytes=>new Response(new Uint8Array(bytes),{headers:{'Content-Type':'image/png'}})
+ const small=await handle(new Request(url),env,null,async()=>make(8),null)
+ assert.equal(small.status,200);assert.equal(small.headers.get('Content-Length'),'8')
+ assert.equal((await small.arrayBuffer()).byteLength,8)
+ const large=await handle(new Request(url),env,null,async()=>make(16*1024*1024+1),null)
+ assert.equal(large.status,413)
+})

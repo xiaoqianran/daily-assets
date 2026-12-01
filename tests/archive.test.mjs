@@ -86,3 +86,86 @@ test('viewing room opens selected output, skips drafts, and navigates both direc
  assert.equal(adjacentArtwork(theme,0,0,-1),null)
  assert.equal(adjacentArtwork(theme,2,1,1),null)
 })
+
+test('cancelled directory request never attempts another route', async()=>{
+ const real=globalThis.fetch, controller=new AbortController()
+ let calls=0
+ try{
+  globalThis.fetch=async(_url,{signal})=>{
+   calls++;controller.abort();assert.equal(signal.aborted,true);signal.throwIfAborted()
+  }
+  await assert.rejects(years(controller.signal),{name:'AbortError'})
+  assert.equal(calls,1)
+  await assert.rejects(loadDay(day,controller.signal),{name:'AbortError'})
+  assert.equal(calls,1)
+ }finally{globalThis.fetch=real}
+})
+
+test('cancelling a day during index read does not start JSON fallback',async()=>{
+ const real=globalThis.fetch, controller=new AbortController()
+ let calls=0
+ try{
+  globalThis.fetch=async input=>{
+   calls++
+   if(String(input).includes('/tree'))return response(JSON.stringify([item(day+'/'+file,undefined,bytes),item(day+'/index.jsonl','2026-11-29T13:00:00Z')]))
+   controller.abort();throw controller.signal.reason
+  }
+  await assert.rejects(loadDay(day,controller.signal),{name:'AbortError'})
+  assert.equal(calls,2)
+ }finally{globalThis.fetch=real}
+})
+
+test('index cannot claim another theme or date output',async()=>{
+ const real=globalThis.fetch
+ try{
+  for(const path of [day+'/other/图.png','2026/1201/p001/图.png']){
+   let reads=0
+   globalThis.fetch=async input=>{
+    const u=String(input)
+    if(u.includes('/tree'))return response(JSON.stringify([item(day+'/'+file,undefined,bytes),item(img),item(day+'/index.jsonl','2026-11-29T13:00:00Z')]))
+    if(u.endsWith('index.jsonl'))return response(JSON.stringify({...summary,outputs:[{path,kind:'image'}]}))
+    reads++;return response(json)
+   }
+   const result=await loadDay(day)
+   assert.equal(reads,1);assert.equal(result.records[0].outputs[0].path,img)
+   assert.equal(result.warnings.length,1)
+  }
+ }finally{globalThis.fetch=real}
+})
+
+test('filmstrip loads only nearby media and wraps around exhibit boundaries', async()=>{
+ const {nearSelection}=await import('../src/gallery.ts')
+ const visible=(selected,count,wrap)=>Array.from({length:count},(_,i)=>i).filter(i=>nearSelection(i,selected,count,wrap))
+ assert.deepEqual(visible(0,100,true),[0,1,2,98,99])
+ assert.deepEqual(visible(50,100,false),[48,49,50,51,52])
+ assert.deepEqual(visible(0,100,false),[0,1,2])
+ assert.deepEqual(visible(0,3,true),[0,1,2])
+ assert.equal(nearSelection(0,0,0),false)
+})
+
+test('lightweight preview is preferred for browsing, original for viewing, with safe fallback',async()=>{
+ const {imageCandidates,coverAsset}=await import('../src/gallery.ts')
+ const asset={kind:'image',path:img,preview:day+'/p001/thumb.webp'}
+ assert.deepEqual(imageCandidates(asset),[asset.preview,img])
+ assert.deepEqual(imageCandidates(asset,true),[img,asset.preview])
+ assert.deepEqual(imageCandidates({...asset,preview:img}),[img])
+ assert.deepEqual(imageCandidates({kind:'video',path:raw}),[])
+ assert.deepEqual(imageCandidates({kind:'video',path:raw,preview:img},true),[img])
+ assert.equal(coverAsset({...summary,cover:img,outputs:[asset]}).preview,asset.preview)
+})
+
+test('fallback reads thumbnail manifest and never lists generated previews as works',async()=>{
+ const real=globalThis.fetch,preview=day+'/p001/_previews/'+'a'.repeat(64)+'.webp',old=day+'/p001/_previews/'+'b'.repeat(64)+'.webp'
+ try{
+  globalThis.fetch=async input=>{
+   const u=String(input)
+   if(u.includes('/tree'))return response(JSON.stringify([item(day+'/'+file,undefined,bytes),item(img),item(preview),item(old),item(day+'/_previews.json')]))
+   if(u.endsWith('_previews.json'))return response(JSON.stringify({version:1,items:{[img]:preview}}))
+   return response(json)
+  }
+  const result=await loadDay(day)
+  assert.equal(result.records.length,1)
+  assert.equal(result.records[0].outputs[0].preview,preview)
+  assert.equal(result.unregistered.length,0)
+ }finally{globalThis.fetch=real}
+})
