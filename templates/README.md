@@ -18,7 +18,7 @@
 | [12-model3d.json](12-model3d.json) | GLB 等单文件三维模型 |
 | [13-model3d-bundle.json](13-model3d-bundle.json) | GLTF 等多文件模型，保留依赖路径 |
 | [14-splat3d.json](14-splat3d.json) | 3DGS；PLY 显式声明 kind |
-| [15-world.json](15-world.json) | 世界；JSON 主入口与依赖 |
+| [15-world.json](15-world.json) | 历史场景文件归档兼容；仅保存原件、预览与依赖，不执行场景 |
 | [16-cross-project.json](16-cross-project.json) | 跨主题、跨日期素材引用 |
 | [17-draft.json](17-draft.json) | 草稿，outputs 为空 |
 | [18-import.json](18-import.json) | 导入历史作品，没有提示词 |
