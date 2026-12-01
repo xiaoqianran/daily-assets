@@ -358,3 +358,13 @@ dialog.cinema .stage-toolbar,dialog.cinema .keyboard-hint,dialog.cinema .record-
 @media (prefers-reduced-motion: reduce) {
   .hero-exhibit .exhibit-art,.hero-exhibit .scene-fade-enter-active,.hero-exhibit .scene-fade-leave-active { transition: none; }
 }
+
+.deferred-thumb { display: grid; place-items: center; width: 100%; height: 100%; background: #101727; color: #8494b3; font-size: 14px; }
+
+.model-viewer { position:relative; width:100%; min-width:0; background:#101727; color:#e6efff; }
+.model-canvas { height:clamp(260px,50dvh,620px); width:100%; touch-action:none; }
+.model-canvas canvas { display:block; width:100%; height:100%; }
+.model-status { position:absolute; inset:0; display:grid; place-items:center; padding:24px; text-align:center; background:#101727; }
+.model-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px; font-size:11px; }
+.model-tools button { color:#e6efff; background:#202b42; border:1px solid #394762; }
+dialog.cinema .model-canvas { height:65dvh; }
