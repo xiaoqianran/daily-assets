@@ -16,4 +16,10 @@
    ```powershell
    node scripts/push-day.mjs 2026/1207
    ```
+
+   没有 hf CLI 或 hf 未登录的环境（如只有 Python 的云端沙箱）：先把有 Bucket 写权限的令牌放进环境变量 `HF_TOKEN`（hf CLI 本身也认这个变量，可免交互登录），或改用等价的 Python 版脚本（需 Python + `huggingface_hub` + Node.js，流程与核验标准与 mjs 版完全一致）。令牌只走环境变量，禁止写进仓库、主题 JSON 或日志。
+
+   ```bash
+   HF_TOKEN=<token> python3 scripts/push-day.py 2026/1207
+   ```
 6. 快速上传命令自动选取本地当天日期，先传媒体再传记录。等待退出码为 0 后，把作品数和 HF 日期目录链接交给用户。失败时保留实际错误。同一天用相同文件重试即可。`--preview` 仅在用户要求预演时使用。

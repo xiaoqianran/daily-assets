@@ -84,6 +84,15 @@ hf sync ./2026/1129 hf://buckets/seachen/daily-assets/2026/1129 --include 'index
 hf sync hf://buckets/seachen/daily-assets/2026/1129 ./2026/1129 --no-delete
 ```
 
+### 没有 hf 登录的环境
+
+hf CLI 未安装或未登录时有两条等价路径，流程与核验标准不变（先下行合并远端当天目录 → 生成索引 → 先传媒体与主题 JSON → 最后传 index → 按远端大小逐个核验）：
+
+1. 给 hf CLI 提供环境变量 `HF_TOKEN`（有 Bucket 写权限的令牌），免交互登录后照常使用上面的 sync 命令或 `scripts/push-day.mjs`。
+2. 使用 `scripts/push-day.py`（Python + `huggingface_hub` + Node.js）：`HF_TOKEN=<token> python3 scripts/push-day.py 2026/1129`，`--preview` 只生成索引并列出文件、不上传。
+
+令牌只允许经环境变量传入，禁止写进仓库、主题 JSON、Markdown 或日志。
+
 同步不会自动清理旧名称。重命名历史素材时应先校验新旧内容和引用，再单独确认旧文件删除，不能盲目覆盖或删除。
 
 
