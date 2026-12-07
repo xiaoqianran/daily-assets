@@ -1,4 +1,4 @@
-import {copyFile, mkdir, mkdtemp, readdir, rename, rm, writeFile} from 'node:fs/promises'
+import {copyFile, mkdir, mkdtemp, readdir, rename, rm, stat, writeFile} from 'node:fs/promises'
 import {createReadStream} from 'node:fs'
 import {createHash} from 'node:crypto'
 import {basename, join, resolve} from 'node:path'
@@ -11,11 +11,20 @@ const preview = args.includes('--preview')
 const paths = args.filter(arg => arg !== '--preview')
 let stage
 try {
-  if (paths.length !== 1) throw Error('用法：npm run upload -- "成品文件夹" [--preview]')
-  const source = resolve(paths[0])
-  const entries = (await readdir(source, {withFileTypes:true})).filter(entry =>
-    entry.isFile() && ['image', 'video'].includes(inferKind(entry.name)))
-  if (!entries.length) throw Error('文件夹顶层没有可归档的图片或视频')
+  if (!paths.length) throw Error('用法：node scripts/upload.mjs 文件夹或成品路径... [--preview]')
+  const entries = new Set()
+  const supported = path => ['image', 'video'].includes(inferKind(path))
+  for (const input of paths) {
+    const path = resolve(input)
+    const info = await stat(path)
+    if (info.isDirectory()) {
+      for (const entry of await readdir(path, {withFileTypes:true})) {
+        if (entry.isFile() && supported(entry.name)) entries.add(join(path, entry.name))
+      }
+    } else if (info.isFile() && supported(path)) entries.add(path)
+    else throw Error('无法归档该文件：' + path)
+  }
+  if (!entries.size) throw Error('没有可归档的图片或视频')
   const now = new Date()
   const pad = n => String(n).padStart(2, '0')
   const day = now.getFullYear() + '/' + pad(now.getMonth()+1) + pad(now.getDate())
@@ -24,13 +33,17 @@ try {
   const media = join(stage, 'media'), metadata = join(stage, 'metadata')
   await mkdir(media)
   await mkdir(metadata)
-  for (const {name} of entries) {
+  const folders = new Set()
+  for (const source of entries) {
+    const name = basename(source)
     const temp = join(stage, 'current')
-    await copyFile(join(source, name), temp)
+    await copyFile(source, temp)
     const hash = createHash('sha256').update(name).update('\0')
     for await (const chunk of createReadStream(temp)) hash.update(chunk)
     const folder = 'import-' + hash.digest('hex').slice(0, 32)
-    const title = basename(name)
+    if (folders.has(folder)) continue
+    folders.add(folder)
+    const title = name
     const theme = {version:1, title, folder, records:[{prompt_status:'missing', outputs:[name]}]}
     normalizeTheme(theme, day)
     await mkdir(join(media, folder))
@@ -38,7 +51,7 @@ try {
     await writeFile(join(metadata, folder + '.json'), JSON.stringify(theme))
     console.log(name)
   }
-  console.log(entries.length + ' 个作品 → ' + remote)
+  console.log(folders.size + ' 个作品 → ' + remote)
   if (!preview) {
     for (const dir of [media, metadata]) {
       let result = spawnSync('hf', ['sync', dir, remote, '--no-delete'], {stdio:'inherit'})
