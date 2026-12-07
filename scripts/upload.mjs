@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto'
 import {basename, join, resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 import {spawnSync} from 'node:child_process'
+import {assetURL, readTheme} from '../src/archive.ts'
 import {inferKind, normalizeTheme} from '../src/contract.ts'
 
 const args = process.argv.slice(2)
@@ -33,7 +34,7 @@ try {
   const media = join(stage, 'media'), metadata = join(stage, 'metadata')
   await mkdir(media)
   await mkdir(metadata)
-  const folders = new Set()
+  const works = new Map()
   for (const source of entries) {
     const name = basename(source)
     const temp = join(stage, 'current')
@@ -41,8 +42,8 @@ try {
     const hash = createHash('sha256').update(name).update('\0')
     for await (const chunk of createReadStream(temp)) hash.update(chunk)
     const folder = 'import-' + hash.digest('hex').slice(0, 32)
-    if (folders.has(folder)) continue
-    folders.add(folder)
+    if (works.has(folder)) continue
+    works.set(folder, name)
     const title = name
     const theme = {version:1, title, folder, records:[{prompt_status:'missing', outputs:[name]}]}
     normalizeTheme(theme, day)
@@ -51,7 +52,7 @@ try {
     await writeFile(join(metadata, folder + '.json'), JSON.stringify(theme))
     console.log(name)
   }
-  console.log(folders.size + ' 个作品 → ' + remote)
+  console.log(works.size + ' 个作品 → ' + remote)
   if (!preview) {
     for (const dir of [media, metadata]) {
       let result = spawnSync('hf', ['sync', dir, remote, '--no-delete'], {stdio:'inherit'})
@@ -59,6 +60,23 @@ try {
         result = spawnSync('uvx', ['--from','huggingface_hub','hf','sync',dir,remote,'--no-delete'], {stdio:'inherit'})
       }
       if (result.error || result.status !== 0) throw Error('上传未完成。请确认已安装 HF CLI 并使用有写权限的账号登录，再重跑同一命令。')
+    }
+    for (const [folder, name] of works) {
+      const path = day + '/' + folder + '/' + name
+      try {
+        const theme = await readTheme(day + '/' + folder + '.json')
+        if (!theme.records.some(record => record.outputs.some(output => output.path === path))) {
+          throw Error('远端记录缺少作品路径')
+        }
+        const response = await fetch(assetURL(path), {method:'HEAD', signal:AbortSignal.timeout(20000)})
+        if (!response.ok) throw Error('HTTP ' + response.status)
+        const length = response.headers.get('content-length')
+        if (length !== null && Number(length) !== (await stat(join(media, folder, name))).size) {
+          throw Error('远端文件大小与本地不符')
+        }
+      } catch (error) {
+        throw Error('同步已结束，远端核验失败：' + path + '（' + error.message + '）')
+      }
     }
     console.log('上传完成：https://huggingface.co/buckets/seachen/daily-assets/tree/' + day)
   }
