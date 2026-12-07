@@ -10,7 +10,8 @@
     "test": "node --test tests/*.test.mjs",
     "index": "node scripts/build-day.mjs --index-only",
     "archive": "node scripts/build-day.mjs",
-    "upload": "node scripts/upload.mjs"
+    "upload": "node scripts/upload.mjs",
+    "push": "node scripts/push-day.mjs"
   },
   "dependencies": {
     "@fontsource-variable/space-grotesk": "5.3.0",
