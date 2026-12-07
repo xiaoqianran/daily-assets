@@ -162,3 +162,22 @@ test('image preview with missing length enforces actual byte limit',async()=>{
  const large=await handle(new Request(url),env,null,async()=>make(16*1024*1024+1),null)
  assert.equal(large.status,413)
 })
+
+test('every valid subrange of a small video preserves the selected bytes and bounds', async () => {
+  const bytes = Uint8Array.from({length: 12}, (_, i) => i)
+  for (let start = 0; start < bytes.length; start++) {
+    for (let end = start; end < bytes.length; end++) {
+      const range = 'bytes=' + start + '-' + end
+      const bounds = 'bytes ' + start + '-' + end + '/' + bytes.length
+      const req = new Request(previewURL('2026/1129/p001/sample.mp4'), {headers: {Range: range}})
+      const part = bytes.slice(start, end + 1)
+      const response = await handle(req, env, null, async (_, options) => {
+        assert.equal(new Headers(options.headers).get('range'), range)
+        return new Response(part, {status: 206, headers: {'Content-Type': 'video/mp4', 'Content-Range': bounds}})
+      })
+      assert.equal(response.status, 206)
+      assert.equal(response.headers.get('content-range'), bounds)
+      assert.deepEqual(new Uint8Array(await response.arrayBuffer()), part)
+    }
+  }
+})

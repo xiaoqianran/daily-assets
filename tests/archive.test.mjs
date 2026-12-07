@@ -169,3 +169,16 @@ test('fallback reads thumbnail manifest and never lists generated previews as wo
   assert.equal(result.unregistered.length,0)
  }finally{globalThis.fetch=real}
 })
+
+test('video poster selection prefers the earliest image start frame across all four-input layouts', async () => {
+  const {posterInput} = await import('../src/gallery.ts')
+  for (let layout = 0; layout < 256; layout++) {
+    const inputs = Array.from({length: 4}, (_, i) => {
+      const variant = (layout >> (2 * i)) & 3
+      return {path: String(i), kind: variant & 1 ? 'image' : 'video', role: variant & 2 ? 'start_frame' : 'reference'}
+    })
+    const images = inputs.filter(input => input.kind === 'image')
+    const ranked = images.sort((a, b) => Number(b.role === 'start_frame') - Number(a.role === 'start_frame'))
+    assert.equal(posterInput(inputs), ranked[0]?.path, JSON.stringify(inputs))
+  }
+})

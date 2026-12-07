@@ -23,6 +23,7 @@ export function galleryItems(themes: Summary[], mode: 'themes' | 'works', kind =
       : [{id: theme.id, theme}]
     return items.filter(({asset}) => {
       if (kind && (asset ? asset.kind !== kind : !theme.outputs.some(a => a.kind === kind))) return false
+      if (!needle) return true
       const search = [theme.title, theme.group, ...theme.models, ...theme.sources, ...theme.tags,
         ...(asset ? [assetName(asset), asset.path] : theme.outputs.map(a => a.path))].join(' ').toLowerCase()
       return search.includes(needle)
@@ -75,4 +76,9 @@ export function imageCandidates(asset: Asset, original = false): string[] {
     ? original ? [asset.path, asset.preview] : [asset.preview, asset.path]
     : [asset.preview]
   return [...new Set(paths.filter((path): path is string => !!path))]
+}
+
+export function posterInput(inputs: Asset[]) {
+  return inputs.find(input => input.kind === 'image' && input.role === 'start_frame')?.path
+    || inputs.find(input => input.kind === 'image')?.path
 }

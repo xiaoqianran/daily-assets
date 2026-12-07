@@ -2,7 +2,7 @@
 import {computed, ref, onMounted, onBeforeUnmount, nextTick, watch} from 'vue'
 import MediaAsset from './MediaAsset.vue'
 import {bucketURL, years, days, loadDay, readTheme, type Summary, type Theme} from './archive'
-import {galleryItems, itemPreview, initialRecord, initialOutput, adjacentArtwork, mediaLabel, assetName, nearSelection, type GalleryItem} from './gallery'
+import {galleryItems, posterInput, itemPreview, initialRecord, initialOutput, adjacentArtwork, mediaLabel, assetName, nearSelection, type GalleryItem} from './gallery'
 
 const homeURL = import.meta.env.BASE_URL
 const yearList = ref<string[]>([])
@@ -392,7 +392,7 @@ onMounted(() => {
                   <button :disabled="!followingArtwork" @click="moveArtwork(1)" aria-label="下一件作品">→</button>
                 </div>
               </div>
-              <MediaAsset v-if="activeOutput" :key="activeOutput.path" :asset="activeOutput" :poster="activeOutput.kind === 'video' ? record.inputs.find(input => input.role === 'start_frame' && input.kind === 'image')?.path || record.inputs.find(input => input.kind === 'image')?.path : undefined" detail/>
+              <MediaAsset v-if="activeOutput" :key="activeOutput.path" :asset="activeOutput" :poster="activeOutput.kind === 'video' ? posterInput(record.inputs) : undefined" detail/>
               <div v-else class="draft-stage"><span>✧</span><p>未出片草稿</p></div>
               <nav v-if="record.outputs.length > 1" class="output-strip" aria-label="选择作品">
                 <button v-for="(asset, i) in record.outputs" :key="asset.path" :aria-label="'查看 ' + assetName(asset)" :aria-pressed="outputIndex === i" @click="outputIndex = i"><span class="strip-preview"><MediaAsset v-if="nearSelection(i, outputIndex, record.outputs.length) && (asset.kind === 'image' || asset.preview)" :asset="asset"/><span v-else>{{ mediaLabel(asset.kind) }}</span></span><span class="strip-index">{{ String(i+1).padStart(2,'0') }}</span></button>
