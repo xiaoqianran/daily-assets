@@ -6,6 +6,16 @@
 
 [素材库](https://huggingface.co/buckets/seachen/daily-assets) · [JSON 模板](templates/README.md) · [归档规范](docs/archive.md) · [Schema](schema/theme.schema.json)
 
+## 每天上传成品
+
+在仓库目录运行，一次上传一个文件夹顶层的图片和视频：
+
+```powershell
+node scripts/upload.mjs "D:\今日成品"
+```
+
+首次使用先运行 `npm ci`，并用有 Bucket 写权限的账号执行 `hf auth login`（安装了 uv 的电脑也可用 `uvx --from huggingface_hub hf auth login`）。加 `--preview` 可在本地查看文件名单和目标日期。归档使用电脑当天日期，保留原始文件名，每个作品生成一份主题记录。同一天重传相同文件会使用相同路径。文件夹内的子目录会跳过。
+
 ## 目录
 
 ```text
