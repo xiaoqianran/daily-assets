@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "type": "film",
+  "title": "原创短片示例",
+  "folder": "example-film",
+  "cover": "assets/frames/01-opening.png",
+  "records": [
+    {
+      "id": "img-character-01",
+      "role": "reference",
+      "outputs": ["assets/character/character-01.png"]
+    },
+    {
+      "id": "img-S001",
+      "role": "work",
+      "shot": "S001",
+      "source": "CNB CodeBuddy ImageGen",
+      "model": "kling-image-v4",
+      "prompt": "原创示例：孤独旅人站在山巅。",
+      "references": ["assets/character/character-01.png"],
+      "parameters": {"requested_resolution": "4K", "aspect_ratio": "16:9"},
+      "outputs": ["assets/frames/01-opening.png"]
+    },
+    {
+      "id": "S001-take01",
+      "role": "work",
+      "shot": "S001",
+      "start_frame": "assets/frames/01-opening.png",
+      "prompt": "镜头向前移动，旅人抬头。",
+      "outputs": ["videos/S001-take01.mp4"]
+    },
+    {
+      "id": "final-cut-01",
+      "role": "final",
+      "references": ["videos/S001-take01.mp4"],
+      "outputs": ["videos/final-cut-01.mp4"]
+    }
+  ]
+}

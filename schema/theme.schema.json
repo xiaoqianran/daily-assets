@@ -6,6 +6,7 @@
   "additionalProperties": false,
   "properties": {
     "version": {"const": 1},
+    "type": {"const": "film"},
     "title": {"$ref": "#/$defs/text"},
     "folder": {"$ref": "#/$defs/text"},
     "description": {"type": "string"},
@@ -59,6 +60,10 @@
       "required": ["outputs"],
       "additionalProperties": false,
       "properties": {
+        "id": {"$ref": "#/$defs/text"},
+        "role": {"$ref": "#/$defs/text"},
+        "shot": {"$ref": "#/$defs/text"},
+        "created_at": {"$ref": "#/$defs/text"},
         "title": {"$ref": "#/$defs/text"},
         "source": {"$ref": "#/$defs/text"},
         "model": {"$ref": "#/$defs/text"},

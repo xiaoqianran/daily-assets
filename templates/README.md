@@ -23,5 +23,6 @@
 | [17-draft.json](17-draft.json) | 草稿，outputs 为空 |
 | [18-import.json](18-import.json) | 导入历史作品，没有提示词 |
 | [19-mixed-media.json](19-mixed-media.json) | 同主题多次创作、多种媒介 |
+| [20-film.json](20-film.json) | 完整短片：人物参考、首帧、镜头、最终成片；同一主题追加记录 |
 
 所有模板使用同一个 [JSON Schema](../schema/theme.schema.json)，通过自动化测试。仅复制需要的字段，不需要填写其他可选项。模板中的输出文件只是占位名称；实际归档时必须对应真实文件。

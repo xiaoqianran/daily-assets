@@ -48,6 +48,27 @@
 - 保留提示词原文，不编造模型、参数或历史细节；没有提示词时可设置 prompt_status 为 missing。
 - 不在公开 Bucket、GitHub 或 JSON 中保存 Token、私人素材和临时授权 URL。
 
+## 完整电影与短剧（V1 扩展）
+
+与 HF 的 2026/1213/last-light 实际归档兼容：主题增加 `"type": "film"`；记录可附 `id`（主题内唯一、稳定）、`role`（reference / concept / work；最终成片可用 final）、`shot`（镜头编号）、`created_at`（实际 ISO 8601 时间）。不要求历史普通主题补字段。采用 [电影模板](../templates/20-film.json)，同一项目固定首次创建日期，不拆散为多个每日主题。
+
+```text
+YYYY/MMDD/
+  <film>.json
+  index.jsonl
+  <film>/
+    assets/character/
+    assets/concept/
+    assets/frames/
+    videos/
+    prompts.md
+    records.jsonl
+```
+
+主题 JSON 是唯一数据源；records.jsonl 是原始 records 的逐行派生，每次完整归档更新，不单独编辑。首帧、参考图、视频和最终剪辑分别记录真实输出及引用，保留未完成草稿，不把概念图当成成片。目录仅按实际素材需要创建，不新增空目录或另立元数据数据库。
+
+CNB 创作在 /workspace/wk 下创建独立任务目录。默认允许 CodeBuddy ImageGen，推荐 kling-image-v4 4K；先查询当前能力与积分。HY 3.5 可请求 2K，MiniMax H3 Image 可请求 4K；指定模型优先，未经核实不静默降级。保存实际 prompt、model、source、请求与实际尺寸、校验结果；生成原件直接作为视频输入，避免跨平台中转。归档前按真实文件路径整理至仓库日期目录，通过现有 push-day 脚本发布。不要上传任务日志、临时文件、凭据或未授权私人素材。
+
 ## 索引与 Markdown
 
 主题 JSON 是唯一创作数据源。每日 index.jsonl 每行对应一个主题摘要，包括文件名、目录、标题、封面、输出统计、平台及模型、源 JSON 字节数；不重复存完整提示词。索引内素材路径统一为 Bucket 根目录相对路径。

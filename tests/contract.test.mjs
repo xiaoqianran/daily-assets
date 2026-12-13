@@ -20,9 +20,9 @@ const cases=[
  {status:'draft',prompt:'草稿',outputs:[]},
  {references:[{path:'a.png',role:'source'},{path:'mask.png',role:'mask'}],outputs:['edited.png']}
 ]
-test('all 19 public templates satisfy shared V1 contract',async()=>{
+test('all 20 public templates satisfy shared V1 contract',async()=>{
  const names=(await readdir(new URL('../templates/',import.meta.url))).filter(n=>n.endsWith('.json'))
- assert.equal(names.length,19)
+ assert.equal(names.length,20)
  for(const name of names){const t=JSON.parse(await readFile(new URL('../templates/'+name,import.meta.url),'utf8'));assert.doesNotThrow(()=>normalizeTheme(t,day),name)}
 })
 test('normalize ordered references, first/last frames, prompt unions and media types',()=>{
@@ -141,5 +141,25 @@ test('real WebP thumbnails are content addressed, reusable, and preserve source 
   await writeFile(source,Buffer.concat([Buffer.from('P6\n800 400\n255\n'),pixels]))
   await buildDay(dir,{thumbnails:true})
   assert.notEqual(JSON.parse(await readFile(join(dir,'index.jsonl'),'utf8')).outputs[0].preview,preview)
+ }finally{await rm(root,{recursive:true,force:true})}
+})
+
+test('film V1 preserves shot metadata and derives raw records JSONL without changing source',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'da-film-')),dir=join(root,day)
+ try{
+  const raw=JSON.parse(await readFile(new URL('../templates/20-film.json',import.meta.url),'utf8'))
+  raw.records[1].created_at='2026-12-13T12:00:00Z'
+  const t=normalizeTheme(raw,day)
+  assert.equal(t.type,'film');assert.equal(t.records[1].shot,'S001')
+  assert.equal(t.records[1].id,'img-S001');assert.equal(t.records[1].role,'work')
+  assert.throws(()=>normalizeTheme({...raw,records:[...raw.records,{id:'img-S001',outputs:['different.png']}]},day),/ID/)
+  for(const r of t.records)for(const a of r.outputs){const p=join(root,a.path);await mkdir(join(p,'..'),{recursive:true});await writeFile(p,'fixture')}
+  const json=JSON.stringify(raw);await writeFile(join(dir,'film.json'),json)
+  assert.equal((await buildDay(dir)).markdown,1)
+  const lines=(await readFile(join(dir,raw.folder,'records.jsonl'),'utf8')).trim().split('\n').map(JSON.parse)
+  assert.deepEqual(lines,raw.records)
+  assert.equal(JSON.parse(await readFile(join(dir,'index.jsonl'),'utf8')).type,'film')
+  assert.match(await readFile(join(dir,raw.folder,'prompts.md'),'utf8'),/S001/)
+  assert.equal(await readFile(join(dir,'film.json'),'utf8'),json)
  }finally{await rm(root,{recursive:true,force:true})}
 })

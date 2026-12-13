@@ -13,12 +13,13 @@ export interface Asset {
 export type Reference = string | {path:string; role:string; kind?:string}
 export type Output = string | {path:string; kind?:string; title?:string; format?:string; preview?:string; files?:string[]}
 export interface RecordEntry {
+  id?:string; role?:string; shot?:string; created_at?:string
   title?:string; source?:string; model?:string; prompt?:string|Record<string,string>
   prompt_status?:string; references?:Reference[]; start_frame?:string; end_frame?:string
   parameters?:Record<string,unknown>; notes?:string; status?:'draft'|'complete'; outputs:Output[]
 }
 export interface ThemeFile {
-  version:1; title:string; folder:string; description?:string; tags?:string[]; cover?:string; records:RecordEntry[]
+  version:1; type?:'film'; title:string; folder:string; description?:string; tags?:string[]; cover?:string; records:RecordEntry[]
 }
 export interface NormalizedRecord extends Omit<RecordEntry,'prompt'|'references'|'start_frame'|'end_frame'|'outputs'> {
   prompt?:Record<string,string>; inputs:Asset[]; outputs:Asset[]
@@ -50,8 +51,9 @@ export function normalizeTheme(value:unknown,day:string):Theme {
   if(!validate(value))throw Error('主题 JSON 不符合 V1：'+ajv.errorsText(validate.errors))
   const t=value,path=(p:string)=>resolvePath(day,t.folder,p)
   path('placeholder')
-  const owned=new Set<string>()
+  const owned=new Set<string>(), ids=new Set<string>()
   const records=t.records.map(r=>{
+    if(r.id){if(ids.has(r.id))throw Error("重复创作记录 ID: "+r.id);ids.add(r.id)}
     const {references,start_frame,end_frame,prompt,outputs,...rest}=r
     const input=(a:Reference,role='reference'):Asset=>{
       const v=typeof a==='string'?{path:a,role}:a
@@ -80,7 +82,7 @@ export function summarizeTheme(t:Theme,file:string) {
   const counts:Record<string,number>=Object.create(null)
   for(const a of outputs)counts[a.kind]=(counts[a.kind]||0)+1
   return {
-    version:1 as const,file,title:t.title,folder:t.folder,cover:t.cover,
+    version:1 as const,...(t.type?{type:t.type}:{}),file,title:t.title,folder:t.folder,cover:t.cover,
     tags:t.tags||[],
     models:[...new Set(t.records.map(r=>r.model).filter((x):x is string=>!!x))],
     sources:[...new Set(t.records.map(r=>r.source).filter((x):x is string=>!!x))],

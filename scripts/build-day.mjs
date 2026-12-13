@@ -24,6 +24,7 @@ export function renderMarkdown(t,day){
   for(const [i,r] of t.records.entries()){
     lines.push('## '+(r.title||'创作记录 '+String(i+1).padStart(2,'0')),'')
     if(r.source||r.model)lines.push([r.source&&'平台：'+r.source,r.model&&'模型：'+r.model].filter(Boolean).join(' · '),'')
+    if(r.id||r.role||r.shot||r.created_at)lines.push([r.id&&'ID：'+r.id,r.role&&'角色：'+r.role,r.shot&&'镜头：'+r.shot,r.created_at&&'时间：'+r.created_at].filter(Boolean).join(' · '),'')
     if(r.status==='draft')lines.push('状态：未出片草稿','')
     if(r.prompt_status)lines.push('提示词状态：'+r.prompt_status,'')
     for(const a of r.inputs)lines.push('- '+(a.role||'reference')+'：['+name(a.path)+']('+link(a.path)+')')
@@ -81,6 +82,10 @@ export async function buildDay(directory,{markdown=true,thumbnails=false}={}){
   }
   for(const {file,raw,t,folder} of themes){
     summaries.push({...summarizeTheme(applyThumbnailMap(t,items,present),file),source_bytes:raw.length})
+    if(markdown&&t.type==='film'){
+      const records=JSON.parse(raw.toString('utf8')).records
+      documents.push([resolve(folder,'records.jsonl'),records.map(r=>JSON.stringify(r)).join('\n')+(records.length?'\n':'')])
+    }
     if(markdown){
       const dest=resolve(folder,'prompts.md')
       let existing
@@ -109,7 +114,7 @@ export async function buildDay(directory,{markdown=true,thumbnails=false}={}){
     }
     const [indexTmp,indexDest]=staged.at(-1);await rename(indexTmp,indexDest)
   }finally{await Promise.all(staged.map(([tmp])=>rm(tmp,{force:true})))}
-  return {count:summaries.length,markdown:markdown?documents.length-1:0,warnings:[...new Set(warnings)]}
+  return {count:summaries.length,markdown:markdown?documents.filter(([dest])=>basename(dest)==="prompts.md").length:0,warnings:[...new Set(warnings)]}
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   try{const args=process.argv.slice(2),directory=args.find(a=>!a.startsWith('--'));if(!directory)throw Error('用法: npm run archive -- YYYY/MMDD');console.log(await buildDay(directory,{markdown:!args.includes('--index-only'),thumbnails:args.includes('--thumbnails')}))}
