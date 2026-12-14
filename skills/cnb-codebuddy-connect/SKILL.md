@@ -1,19 +1,29 @@
 ---
 name: cnb-codebuddy-connect
-description: Connect to CodeBuddy on an authorized CNB node via Nexus, verify authentication and maintain a reusable terminal session.
+description: Required first step for CNB CodeBuddy operations via Nexus; reuse a persistent tmux terminal and verify authentication before generation.
 ---
 
 # CNB CodeBuddy connection
 
-1. Query Nexus context, select the requested online node, and verify cwd, CLI path, version and available tmux. Do not hardcode node IDs or process IDs.
-2. Prefer the normal authenticated CNB terminal. If an existing authorized CodeBuddy process is running, reuse its environment locally on the same node, with the same account and working directory. Never print, export to another host, persist or commit credentials. Do not use unrelated process credentials.
-3. Use a dedicated tmux session created from the authorized terminal when available. Check existing sessions before creating one; never kill unrelated sessions. tmux persistence does not establish authentication.
-4. Smoke test using the installed CLI:
+Read and execute this skill before any CodeBuddy invocation. Do not start with a bare noninteractive Nexus CLI call: it may lack CNB authentication and shell initialization.
+
+1. Query Nexus context, select the requested online node, verify CLI availability and tmux. Never hardcode node IDs or process IDs.
+2. Default to a dedicated persistent tmux session. Reuse it across Nexus calls; never kill unrelated sessions.
    ```bash
-   codebuddy -p --model deepseek-v4.1-flash --tools '' --strict-mcp-config --no-session-persistence --max-turns 1 '只回复 CODEBUDDY_OK'
+   tmux has-session -t daily-assets-codebuddy 2>/dev/null ||
+     tmux new-session -d -s daily-assets-codebuddy -c /workspace/wk/daily-assets
+   tmux capture-pane -p -t daily-assets-codebuddy:0.0 -S -30
    ```
-5. Require actual CODEBUDDY_OK output, not just exit code 0. Authentication required means the CLI lacks valid auth; MODEL_NOT_IN_LIST means select an account-supported model. If no authorized environment exists, request normal login or reopening the authorized terminal.
-6. Record elapsed time and status. Do not change global permissions or credentials.
+3. Inspect the pane before sending commands. If busy, wait rather than interrupting. Send literal commands then Enter separately. Explicitly cd because login shell initialization may override the initial directory.
+   ```bash
+   tmux send-keys -t daily-assets-codebuddy:0.0 -l "cd /workspace/wk/daily-assets && codebuddy -p --model deepseek-v4.1-flash --tools '' --strict-mcp-config --no-session-persistence --max-turns 1 '只回复 CODEBUDDY_OK'"
+   tmux send-keys -t daily-assets-codebuddy:0.0 Enter
+   tmux capture-pane -p -t daily-assets-codebuddy:0.0 -S -30
+   ```
+4. Poll for a fresh actual CODEBUDDY_OK response (not the echoed prompt or an older response). Only then run downstream tasks in the same terminal. Do not treat successful send-keys as task completion.
+5. If authentication fails, prefer normal authorized CNB terminal initialization/login. If an existing authorized CodeBuddy process is available, reuse its environment locally on the same node and account; never print, persist, commit or transfer credentials. If no authorized environment exists, request normal login. tmux alone does not establish authentication. MODEL_NOT_IN_LIST requires an account-supported model.
+6. Keep the session alive after work. Record actual elapsed time, result and blockers. Never change global permissions or credentials.
 
 ## Verified on cnb-chutianqiuer
-2026-12-14: authorized environment reuse and deepseek-v4.1-flash returned CODEBUDDY_OK in 3.237 s. Default hy4-preview returned MODEL_NOT_IN_LIST. tmux persistence has not yet been verified.
+- 2026-12-14: bare Nexus noninteractive CLI returned Authentication required. Authorized process environment reuse with deepseek-v4.1-flash returned CODEBUDDY_OK in 3.237 s; default hy4-preview returned MODEL_NOT_IN_LIST.
+- 2026-12-14: tmux 3.4 installed. Created daily-assets-codebuddy, verified command execution, then received actual CODEBUDDY_OK using the command above without manually copying credentials. Session retained. Persistence across CNB container restarts is not guaranteed.
