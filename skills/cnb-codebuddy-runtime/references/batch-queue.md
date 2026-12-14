@@ -1,0 +1,7 @@
+# Sequential ImageGen queue
+Use only after connection.md smoke test, current model verification and explicit unattended generation authorization. Prepare one complete single-line prompt per image in a UTF-8 file. Use an independent production directory. From the authenticated idle tmux pane:
+```bash
+bash /workspace/wk/daily-assets/skills/cnb-codebuddy-runtime/scripts/image-queue.sh /workspace/wk/my-production/prompts.txt /workspace/wk/my-production hy-image-3.5
+```
+The blocking CLI call finishes before the next begins; no sleep or polling between jobs. Read prompts on FD 3 and redirect CLI stdin from /dev/null to avoid consuming subsequent prompts. Each task has its own numbered directory, prompt, model, stream log, exit status and nanosecond timestamps. A lock prevents concurrent runs in the same directory. Resume with the same immutable prompt list and model: skip only matching successful attempts with a nonempty image; stop on ambiguous or failed attempts for manual inspection. Never blindly repeat paid generation. Do not reorder the prompt list. Inspect actual tool results, decode images, verify dimensions and review visuals separately; file presence is not full validation. Do not publish unless authorized.
+Observed on 2026-12-14: original sequential queue generated six images; task 02 ended and task 03 started in the same second. Original stdin-sharing bug was corrected with /dev/null. The reusable script adds locking and stronger resume checks.

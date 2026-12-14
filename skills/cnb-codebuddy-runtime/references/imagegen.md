@@ -21,3 +21,5 @@ Use CodeBuddy's built-in ImageGen, not code drawing or a substitute model. First
 - Noninteractive `--allowedTools` alone: permission denied.
 - `-p -y` with restricted `--tools`: ImageGen discovery failed.
 - `-p -y` with default tools and strict MCP: successful single ImageGen call, explicit `hy-image-3.5`, PNG 1776 x 1296, 3,652,852 bytes; CLI wall time 27.719 s, reported duration 25.485 s. PNG header verified; transfer and HF archive not tested.
+
+For multiple independent images, use [Sequential ImageGen queue](batch-queue.md) after the connection and model checks.

@@ -48,3 +48,5 @@ For images, verify file existence, nonzero size, decodability and actual dimensi
 - [ImageGen](references/imagegen.md)
 - [VideoGen](references/videogen.md)
 - [Transfer and verification](references/verification.md)
+
+- [Sequential ImageGen queue](references/batch-queue.md): reusable Bash queue, immediate handoff, isolated logs and conservative resume.
