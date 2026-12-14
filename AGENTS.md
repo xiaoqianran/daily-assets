@@ -25,3 +25,8 @@
 6. 快速上传命令自动选取本地当天日期，先传媒体再传记录。等待退出码为 0 后，把作品数和 HF 日期目录链接交给用户。失败时保留实际错误。同一天用相同文件重试即可。`--preview` 仅在用户要求预演时使用。
 
 7. 完整电影或短剧先读取 docs/archive.md 的电影 V1 扩展及 templates/20-film.json。CNB 在 /workspace/wk 下建立独立创作目录，默认允许远程 CodeBuddy ImageGen，推荐 kling-image-v4 4K（先核实模型能力与费用）；保留实际模型、提示词、尺寸和引用。主题固定首次创建日期，归档时复用既有 push-day 流程，不把各镜头拆成独立主题。
+
+## CNB CodeBuddy 创作 Skills
+
+- [CNB CodeBuddy 连接与认证](skills/cnb-codebuddy-connect/SKILL.md)：先验证授权环境和主模型。
+- [CodeBuddy 生图与归档](skills/codebuddy-imagegen/SKILL.md)：指定模型、精确授权、核验成品并按本仓库规范归档。
