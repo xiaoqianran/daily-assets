@@ -26,7 +26,7 @@
 
 7. 完整电影或短剧先读取 docs/archive.md 的电影 V1 扩展及 templates/20-film.json。CNB 在 /workspace/wk 下建立独立创作目录，默认允许远程 CodeBuddy ImageGen，推荐 kling-image-v4 4K（先核实模型能力与费用）；保留实际模型、提示词、尺寸和引用。主题固定首次创建日期，归档时复用既有 push-day 流程，不把各镜头拆成独立主题。
 
-## CNB CodeBuddy 创作 Skills
+## Core Skills
 
-- [CNB CodeBuddy 连接与认证](skills/cnb-codebuddy-connect/SKILL.md)：先验证授权环境和主模型。
-- [CodeBuddy 生图与归档](skills/codebuddy-imagegen/SKILL.md)：指定模型、精确授权、核验成品并按本仓库规范归档。
+- [Cinematic Director](skills/cinematic-director/SKILL.md)：创意、分镜、提示词、模型路由、视觉连续性、声音与审美审校。
+- [CNB CodeBuddy Runtime](skills/cnb-codebuddy-runtime/SKILL.md)：唯一 CNB 执行入口，包含连接认证、tmux、ImageGen、VideoGen、传输和技术验收；详细操作见其 `references/`。
