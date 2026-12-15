@@ -63,3 +63,5 @@ For recurring original worlds, maintain a project World Bible separately from th
 - [Cinematic motion](references/cinematic-motion.md)
 
 Review actual outputs against the brief and record model-specific observations with evidence. Promote only transferable, validated lessons into this Skill; keep story canon, experimental prompts and unverified hypotheses in project records. Do not impose narrative or a shared world on unrelated commissions.
+
+For realistic lifestyle portraits, consult [Portrait photography](references/portrait-photography.md). Treat source-derived techniques as hypotheses until verified on the selected model.
