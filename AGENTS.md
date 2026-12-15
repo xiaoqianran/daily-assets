@@ -30,3 +30,8 @@
 
 - [Cinematic Director](skills/cinematic-director/SKILL.md)：创意、分镜、提示词、模型路由、视觉连续性、声音与审美审校。
 - [CNB CodeBuddy Runtime](skills/cnb-codebuddy-runtime/SKILL.md)：唯一 CNB 执行入口，包含连接认证、tmux、ImageGen、VideoGen、传输和技术验收；详细操作见其 `references/`。
+
+
+## Original worlds
+
+For recurring original creative projects, consult [World Bibles](worlds/README.md). Keep project canon separate from reusable Skills and retain the existing media archive format.

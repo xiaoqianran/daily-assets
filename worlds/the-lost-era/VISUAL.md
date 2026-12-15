@@ -1,0 +1,2 @@
+# Visual language
+Modern detailed pixel art, coherent visible pixel clusters, cinematic lighting, atmospheric perspective, layered depth, monumental environments contrasted with a small traveler. Avoid smooth photorealistic surfaces masquerading as pixel art. Solitude with hope, not relentless bleakness. Chapter palettes may vary while the traveler anchors remain stable. Initial aspect ratio proposal: 16:9; verify model support before generation.

@@ -51,3 +51,15 @@ When archiving is requested or already agreed, follow the Daily Assets repositor
 - Use the Daily Assets V1 theme JSON as the source of truth. Record each actual image/video creation separately with true model, prompt, references, parameters and outputs. A draft has `status: "draft"` and `outputs: []`; never register nonexistent files.
 - For continuous films, retain the original creation date and one theme; do not split shots into separate themes. Generate derived records/index/Markdown using repository scripts rather than manually maintaining duplicate metadata.
 - Before publishing, inspect the upload plan, avoid accidental overwrite or deletion, upload media and theme JSON before the index, then verify remote file sizes. The Hugging Face bucket is public; upload only authorized material.
+
+
+## 7. Persistent worlds and creative learning
+
+For recurring original worlds, maintain a project World Bible separately from this reusable Skill. Consult the relevant references before designing connected scenes:
+
+- [Visual storytelling](references/visual-storytelling.md)
+- [World building](references/world-building.md)
+- [Visual consistency](references/visual-consistency.md)
+- [Cinematic motion](references/cinematic-motion.md)
+
+Review actual outputs against the brief and record model-specific observations with evidence. Promote only transferable, validated lessons into this Skill; keep story canon, experimental prompts and unverified hypotheses in project records. Do not impose narrative or a shared world on unrelated commissions.
