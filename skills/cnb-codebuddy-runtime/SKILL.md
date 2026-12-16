@@ -38,7 +38,7 @@ For images, verify file existence, nonzero size, decodability and actual dimensi
 - Keep private credentials, cookies, environment values and temporary signed URLs out of logs, prompts, metadata, Git and public archives.
 - Do not upload private assets or publish without authorization. The Daily Assets Hugging Face bucket is public.
 - Do not repeat paid generation on uncertain task state. On `UPSTREAM_BUSY` or ambiguous completion, inspect the existing task before retrying.
-- Default to one task. Parallelize only when authorized and actual resources permit it; use a controlled queue and measure service-side concurrency rather than assuming it.
+- Default to one task for VideoGen and unverified services. For ImageGen, independent images may be generated in parallel when authorized: run concurrent calls with isolated output paths and names, inspect every result payload (a call may resolve with an error object), verify files, and retry only failures sequentially on `UPSTREAM_BUSY` or `UPSTREAM_ERROR`. Measure service-side concurrency rather than assuming all models share the same limit.
 - Commit and push only when authorized. Preserve unrelated changes and use the repository's contribution conventions.
 - Report the actual node, command outcome, sanitized model output, elapsed time, files changed, tests and unverified items. Revalidate after a container restart; historical success is evidence, not proof of current state.
 
@@ -49,4 +49,4 @@ For images, verify file existence, nonzero size, decodability and actual dimensi
 - [VideoGen](references/videogen.md)
 - [Transfer and verification](references/verification.md)
 
-- [Sequential ImageGen queue](references/batch-queue.md): reusable Bash queue, immediate handoff, isolated logs and conservative resume.
+- [ImageGen batches](references/batch-queue.md): parallel generation for independent images, sequential fallback queue, isolated logs and conservative resume.

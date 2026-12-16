@@ -22,4 +22,9 @@ Use CodeBuddy's built-in ImageGen, not code drawing or a substitute model. First
 - `-p -y` with restricted `--tools`: ImageGen discovery failed.
 - `-p -y` with default tools and strict MCP: successful single ImageGen call, explicit `hy-image-3.5`, PNG 1776 x 1296, 3,652,852 bytes; CLI wall time 27.719 s, reported duration 25.485 s. PNG header verified; transfer and HF archive not tested.
 
-For multiple independent images, use [Sequential ImageGen queue](batch-queue.md) after the connection and model checks.
+For multiple independent images, prefer parallel generation when authorized and the execution environment exposes ImageGen directly: issue independent calls together (for example with `Promise.all` in the REPL), each with its own `output_dir` and `name`, explicit model, resolution and aspect ratio. Inspect every returned payload, not only thrown errors, because a call may resolve with an `{"error":...}` object; verify each file and retry only failed jobs. HY Image 3.5 completed 5 concurrent 2K 16:9 images in one batch on 2026-12-16; do not assume identical concurrency for other models. On `UPSTREAM_BUSY`, `UPSTREAM_ERROR` or when a resumable CLI workflow is needed, wait and retry failed jobs sequentially or use the [Sequential ImageGen queue](batch-queue.md).
+
+## Parallel evidence (2026-12-16, CNB)
+
+- Built-in ImageGen via REPL `Promise.all`: 5 parallel `hy-image-3.5` calls (2K, 16:9) all completed; PNG 2688 x 1536, about 4.7–5.0 MB each.
+- 5 parallel `kling-image-v4` calls: one completed immediately, two returned `UPSTREAM_BUSY` and two returned `UPSTREAM_ERROR`; after waiting, sequential retries all completed at 2720 x 1536. Parallel capacity is service-side and time-dependent; inspect results and retry only failed jobs rather than resubmitting the whole batch.
