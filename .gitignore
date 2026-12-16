@@ -10,3 +10,6 @@ dist/
 *.tmp-*
 
 .wrangler/
+
+# 独立拉取的第三方技能集，通过自身 remote 更新
+skills/drama-skills/
